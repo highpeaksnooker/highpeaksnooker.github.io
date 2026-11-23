@@ -434,6 +434,13 @@ async function finalizeAdminCard(id) {
   m=await adminMatch(id);
   await rpc("approve_match",{p_match:id,p_revision:m.revision});
 }
+function auditActorName(actor) {
+  const administrators = {
+    "77df2201-9e17-4989-9c28-512f89aef297": "Joseph B",
+    "1af167ec-8288-4fc8-b73b-8b35c65a82cb": "Chris Lee",
+  };
+  return administrators[actor] || (actor ? "Account " + actor : "System");
+}
 function renderAdmin() {
   if (!session) return login();
   if (recovery) return passwordForm();
@@ -473,7 +480,7 @@ function renderAdmin() {
  <details class="card"><summary>Add a points adjustment</summary><form data-action="adjustment"><label>Team<select name="team" required>${teamOptions()}</select></label><label>Points (negative for a penalty)<input name="points" type="number" min="-100" max="100" required></label><label>Reason<input name="reason" required minlength="5"></label><button>Record adjustment</button></form></details>
  <section class="card"><h2>Handicap tranche reviews</h2>${[5, 10, 15].map((e) => `<p>Rounds ${e - 4}–${e}: <span class="badge ${state.reviews.some((r) => r.end_round === e) ? "" : "pending"}">${state.reviews.some((r) => r.end_round === e) ? "Completed · effective from round " + (e + 1) : "Waiting for all matches to be approved"}</span></p>`).join("")}<p><small>Rounds 16–18 do not produce a handicap change.</small></p></section>
 
- <details class="card"><summary>Recent activity</summary>${state.audit.map((a) => `<p><strong>${h(a.action.replaceAll("_", " "))}</strong> · ${h(new Date(a.created_at).toLocaleString("en-GB"))}<br><small>Account ${h(a.actor || "system")} ${h(JSON.stringify(a.details))}</small></p>`).join("") || "<p>No activity recorded.</p>"}</details>`
+ <details class="card"><summary>Recent activity</summary>${state.audit.map((a) => `<p><strong>${h(a.action.replaceAll("_", " "))}</strong> · ${h(new Date(a.created_at).toLocaleString("en-GB"))}<br><small><strong>${h(auditActorName(a.actor))}</strong> ${h(JSON.stringify(a.details))}</small></p>`).join("") || "<p>No activity recorded.</p>"}</details>`
   );
 }
 function render() {
