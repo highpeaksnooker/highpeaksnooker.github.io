@@ -32,19 +32,10 @@ export function parseBreaks(value) {
   return values;
 }
 export function frameTotals(match) {
-  const frames = match.frames.filter((f) => f.accepted);
-  const home = frames.filter((f) => f.winner === "home").length;
-  const away = frames.filter((f) => f.winner === "away").length;
-  const points = match.awarded_to
-    ? [
-        match.awarded_to === match.home_id ? 7 : 0,
-        match.awarded_to === match.away_id ? 8 : 0,
-      ]
-    : teamPoints(home, away, frames.length === 5);
-  return {
-    home,
-    away,
-    points,
-    complete: frames.length === 5 || Boolean(match.awarded_to),
-  };
+  const frames = match.frames.filter(f => f.accepted);
+  const home = match.awarded_to ? (match.awarded_to === match.home_id ? 5 : 0) : frames.filter(f => f.winner === "home").length;
+  const away = match.awarded_to ? (match.awarded_to === match.away_id ? 5 : 0) : frames.filter(f => f.winner === "away").length;
+  const complete = frames.length === 5 || Boolean(match.awarded_to);
+  const forfeit = Boolean(match.awarded_to) || (frames.length === 5 && frames.every(f => f.is_walkover) && (home === 5 || away === 5));
+  return {home, away, points: forfeit ? [home === 5 ? 7 : 0, away === 5 ? 7 : 0] : teamPoints(home, away, complete), complete};
 }

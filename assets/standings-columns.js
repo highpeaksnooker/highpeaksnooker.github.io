@@ -1,3 +1,4 @@
+import {frameTotals} from './rules.js?v=forfeits-20261204';
 // Split the same accepted match results used by the official/provisional table.
 export function homeAwayTotals(matches, provisional = false) {
   const totals = new Map();
@@ -18,7 +19,7 @@ export function homeAwayTotals(matches, provisional = false) {
       home.home++;
       away.away++;
       if (homeFrames > awayFrames) home.bonus += 2;
-      if (awayFrames > homeFrames) away.bonus += 3;
+      if (awayFrames > homeFrames) away.bonus += frameTotals(match).points[1] - awayFrames;
     }
   }
   return totals;
@@ -46,8 +47,8 @@ export function rankStandings(rows, matches, provisional = false) {
       const frames = match.frames.filter(frame => frame.accepted);
       const home = match.awarded_to ? (match.awarded_to === match.home_id ? 5 : 0) : frames.filter(frame => frame.winner === 'home').length;
       const away = match.awarded_to ? (match.awarded_to === match.away_id ? 5 : 0) : frames.filter(frame => frame.winner === 'away').length;
-      group.find(row => row.id === match.home_id).h2h_points += home + (home > away ? 2 : 0);
-      group.find(row => row.id === match.away_id).h2h_points += away + (away > home ? 3 : 0);
+      group.find(row => row.id === match.home_id).h2h_points += frameTotals(match).points[0];
+      group.find(row => row.id === match.away_id).h2h_points += frameTotals(match).points[1];
     }
   }
   const compare = (a, b) => b.points-a.points || b.bonus-a.bonus || b.ff-a.ff || b.h2h_points-a.h2h_points;

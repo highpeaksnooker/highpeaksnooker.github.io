@@ -1,11 +1,11 @@
 import { seasonClosePanel, handleSeasonAction } from "./season-admin.js?v=20261119";
-import { travellersPrize } from "./travellers.js?v=20261116";
-import { upcomingFixtures, seasonHighestBreak, resultCardData } from "./league-features.js?v=20261116";
+import { travellersPrize } from "./travellers.js?v=forfeits-20261204";
+import { upcomingFixtures, seasonHighestBreak, resultCardData } from "./league-features.js?v=forfeits-20261204";
 import { showResultCard } from "./result-card.js?v=20261116";
 import { scorecardLocked, liveScoreMatches, amendmentChanges, agreedBreaks } from "./scorecards.js?v=break-agreement-20261116";
 import { nextCaptainFixture } from "./captain-fixture.js";
 import { breakTableRows, rankMerit } from "./break-table.js?v=rankings-20261119";
-import { homeAwayTotals, rankStandings } from "./standings-columns.js?v=league-tiebreaks-20261118";
+import { homeAwayTotals, rankStandings } from "./standings-columns.js?v=forfeits-20261204";
 import {
   client,
   configured,
@@ -15,7 +15,7 @@ import {
   manageCaptainAccount,
   captainPinStatus, signInCaptainPin, setCaptainPin, unlockCaptainPin,
 } from "./client.js?v=season-lifecycle-20261119";
-import { handicapAt, parseBreaks, frameTotals } from "./rules.js";
+import { handicapAt, parseBreaks, frameTotals } from "./rules.js?v=forfeits-20261204";
 import { loginEmail, captainUsername } from "./login-identities.js";
 import { pageFromPath } from "./routes.js";
 const main = document.querySelector("main");
@@ -145,7 +145,7 @@ function filtered(matches) {
 function publicCard(m) {
   const totals = frameTotals(m);
   return `<details class="match" id="match-${m.id}"><summary class="match-head"><div><strong>${h(teamName(m.home_id))} <span class="muted">v</span> ${h(teamName(m.away_id))}</strong><div class="match-meta">Round ${m.round} · ${date(m.date)}</div></div><div class="row">${status(m)}<span class="score">${totals.home}–${totals.away}</span></div></summary><div class="match-body">
- ${m.awarded_to ? `<p>Match awarded to ${h(teamName(m.awarded_to))}. League points: ${totals.points.join("–")}. No individual merit results.</p>` : `<p class="muted">Frames won shown above. League points ${totals.complete ? "including win bonus" : "so far"}: <strong>${totals.points.join("–")}</strong>.</p>`}
+ ${m.awarded_to ? `<p>Match awarded to ${h(teamName(m.awarded_to))}. League points: ${totals.points.join("–")}. No individual merit results.</p>` : `<p class="muted">Frames won shown above. League points ${totals.complete && m.frames.length === 5 && m.frames.every(f=>f.is_walkover) && (totals.home === 5 || totals.away === 5) ? "including 2 forfeit bonus points" : totals.complete ? "including win bonus" : "so far"}: <strong>${totals.points.join("–")}</strong>.</p>`}
  ${m.status === "approved" ? `<div class="result-share"><button class="secondary" type="button" data-share-result="${h(m.id)}">Share result</button></div>` : ""}${lineupsPublic(m)}${m.frames
    .filter((f) => f.accepted)
    .map(
@@ -308,7 +308,7 @@ function lineupForm(m, t) {
         state.players.filter((p) => p.team_id === t && p.active),
         "id",
         "name",
-      )}</select></label>`,
+      )}${state.forfeit_workflow === 1 ? '<option value="__forfeit__">No player — forfeited frame</option>' : ""}</select></label>`,
   ).join(
     "",
   )}<button ${!state.season.ready ? "disabled" : ""}>Submit & lock team</button></form>`;
@@ -318,11 +318,11 @@ function frameEditor(m, slot, f, hp, ap) {
 }
 function frameForm(m, slot) {
   const f = m.frames.find(frame => frame.slot === slot);
-  if (f?.is_walkover) return `<div class="frame"><h3>Frame ${slot}: awarded to ${h(playerName(f.winner === "home" ? f.home_player : f.away_player))}</h3><p>Counts as a merit win and handicap appearance. No opponent or numerical score was recorded.</p></div>`;
+  if (f?.is_walkover) return `<div class="frame"><h3>Frame ${slot}: ${h(playerName(f.home_player))} v ${h(playerName(f.away_player))}</h3><p>Awarded to ${h(playerName(f.winner === "home" ? f.home_player : f.away_player))}. Counts as a merit win and handicap appearance.</p><span class="badge">${f.accepted ? "Verified" : "Awaiting agreement"}</span>${!f.accepted && (admin() || f.submitted_by !== ownTeam()) ? `<form data-action="accept-frame" data-match="${m.id}" data-revision="${m.revision}" data-slot="${slot}"><input type="hidden" name="team" value="${f.submitted_by === m.home_id ? m.away_id : m.home_id}"><button>Save &amp; agree awarded frame</button></form>` : ""}</div>`;
   const hp = m.lineups.find(lineup => lineup.team_id === m.home_id).player_ids[slot - 1];
   const ap = m.lineups.find(lineup => lineup.team_id === m.away_id).player_ids[slot - 1];
   const title = `<div class="frame-title"><h3>Frame ${slot}: ${h(playerName(hp))} v ${h(playerName(ap))}</h3>${f ? `<span class="badge ${f.accepted ? "" : "pending"}">${f.accepted ? "Verified" : "Awaiting agreement"}</span>` : ""}</div>`;
-  if (!f) return `<div class="frame">${title}${frameEditor(m, slot, null, hp, ap)}</div>`;
+  if (!f) return `<div class="frame">${title}${frameEditor(m, slot, null, hp, ap)}${state.forfeit_workflow === 1 ? `<details><summary>Forfeit this frame</summary><form data-action="forfeit-frame" data-match="${m.id}" data-revision="${m.revision}" data-slot="${slot}">${admin() ? `<label>Forfeiting team<select name="team" required>${options(state.teams.filter(t=>[m.home_id,m.away_id].includes(t.id)), "id", "name")}</select></label>` : `<input type="hidden" name="team" value="${ownTeam()}">`}<p>The forfeiting side becomes No player. The nominated opponent receives the merit win.</p><label>Reason<input name="reason" required minlength="5"></label><button>Record forfeited frame</button></form></details>` : ""}</div>`;
   const review = `<div class="frame-score-review"><div><strong>${h(playerName(hp))}</strong><span>${f.home_points}</span><small>Breaks: ${h(f.home_breaks.join(", ") || "None")}</small></div><div><strong>${h(playerName(ap))}</strong><span>${f.away_points}</span><small>Breaks: ${h(f.away_breaks.join(", ") || "None")}</small></div></div>`;
   const agree = !admin() && !f.accepted && f.submitted_by !== ownTeam() ? `<form data-action="accept-frame" data-match="${m.id}" data-revision="${m.revision}" data-slot="${slot}" class="frame-agree">${admin() ? `<input type="hidden" name="team" value="${f.submitted_by === m.home_id ? m.away_id : m.home_id}">` : ""}<p><small>Save your agreement with both the frame score and recorded breaks.</small></p><button>Save &amp; agree</button></form>` : "";
   return `<div class="frame">${title}${review}${!f.accepted && !admin() ? `<p><small>Saved by ${h(teamName(f.submitted_by))}. Awaiting the other captain’s agreement.</small></p>` : ""}${agree}<details class="frame-edit"><summary>Amend score or breaks</summary>${frameEditor(m, slot, f, hp, ap)}</details></div>`;
@@ -698,7 +698,7 @@ main.addEventListener("submit", async (e) => {
         await rpc("submit_lineup", {
           ...base,
           p_players: Array.from({ length: 5 }, (_, i) =>
-            get("player" + (i + 1)),
+            get("player" + (i + 1)) === "__forfeit__" ? null : get("player" + (i + 1)),
           ),
           p_team: form.dataset.team,
         });
@@ -728,6 +728,10 @@ main.addEventListener("submit", async (e) => {
       case "admin-finalize":
         await finalizeAdminCard(base.p_match);
         successMessage="Match card approved. Official results have been updated.";
+        break;
+      case "forfeit-frame":
+        await rpc("record_frame_forfeit", {...base, p_slot: Number(form.dataset.slot), p_forfeiting_team: get("team"), p_reason: get("reason")});
+        successMessage = admin() ? "Forfeited frame recorded and verified." : "Frame forfeited. The opposing captain must save their agreement.";
         break;
       case "accept-frame":
         successMessage = "Score and breaks agreed by both captains. Live Scores has been updated.";

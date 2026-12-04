@@ -1,5 +1,5 @@
 import {configured,rpc,loadSeasonCatalog} from './client.js?v=season-lifecycle-20261119';
-import {homeAwayTotals} from './standings-columns.js?v=league-tiebreaks-20261118';
+import {homeAwayTotals} from './standings-columns.js?v=forfeits-20261204';
 const h = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function table(headers,rows) {return `<div class="table-scroll"><table><thead><tr>${headers.map(x=>`<th scope="col">${h(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(x=>`<td>${h(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;}
 async function start(){

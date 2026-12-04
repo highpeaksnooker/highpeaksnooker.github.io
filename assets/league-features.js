@@ -1,4 +1,4 @@
-import { frameTotals } from './rules.js';
+import { frameTotals } from './rules.js?v=forfeits-20261204';
 
 export function londonDate(now = new Date()) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(part => [part.type,part.value]));

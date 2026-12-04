@@ -1,4 +1,4 @@
-import {frameTotals} from './rules.js';
+import {frameTotals} from './rules.js?v=forfeits-20261204';
 
 // The 21 September 2026 AGM records Tintwistle 1 as the previous-season winners.
 const startingHolders = Object.freeze({'2026-27':'tintwistle1'});
