@@ -13,8 +13,7 @@ export function breakTableRows(matches, players) {
     }
   }
   const rows = players.filter(player => byPlayer.has(player.id)).map(player => ({ ...player, breaks: byPlayer.get(player.id).sort((a, b) => b - a) }));
-  const highest = Math.max(0, ...rows.map(row => row.breaks[0]));
-  const compare = (a,b) => Number(b.breaks[0] === highest)-Number(a.breaks[0] === highest) || b.breaks.length-a.breaks.length || b.breaks[0]-a.breaks[0];
+  const compare = (a,b) => b.breaks.length-a.breaks.length || b.breaks[0]-a.breaks[0];
   rows.sort((a,b) => compare(a,b) || a.name.localeCompare(b.name));
   return rows.map((row,index) => ({...row, position: index && compare(row,rows[index-1]) === 0 ? rows.slice(0,index).findIndex(other => compare(other,row) === 0)+1 : index+1}));
 }

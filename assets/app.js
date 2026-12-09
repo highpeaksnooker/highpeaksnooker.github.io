@@ -1,10 +1,11 @@
+import {handicapReviewTable} from "./handicap-reviews.js?v=20261209";
 import { seasonClosePanel, handleSeasonAction } from "./season-admin.js?v=20261119";
 import { travellersPrize } from "./travellers.js?v=forfeits-20261204";
 import { upcomingFixtures, seasonHighestBreak, resultCardData } from "./league-features.js?v=forfeits-20261204";
 import { showResultCard } from "./result-card.js?v=20261116";
 import { scorecardLocked, liveScoreMatches, amendmentChanges, agreedBreaks } from "./scorecards.js?v=break-agreement-20261116";
 import { nextCaptainFixture } from "./captain-fixture.js";
-import { breakTableRows, rankMerit } from "./break-table.js?v=rankings-20261119";
+import { breakTableRows, rankMerit } from "./break-table.js?v=breaks-handicaps-20261209";
 import { homeAwayTotals, rankStandings } from "./standings-columns.js?v=forfeits-20261204";
 import {
   client,
@@ -232,7 +233,17 @@ function renderResults() {
 function renderBreakTable() {
   const rows = breakTableRows(state.matches, state.players);
   const highest = seasonHighestBreak(rows);
-  return `<section class="card"><h1>Break Table</h1>${rows.length ? `<div class="table-scroll"><table><caption class="screen-reader">Season’s highest break holders first, then players ranked by number of breaks of 25 and over</caption><thead><tr><th scope="col">Pos</th><th scope="col">Player</th><th scope="col">Team</th><th scope="col" title="Number of breaks of 25 and over">25+</th><th scope="col">Breaks</th></tr></thead><tbody>${rows.map(player => `<tr><td>${player.position}</td><td><a href="player.html?player=${encodeURIComponent(player.id)}">${h(player.name)}</a></td><td>${h(teamName(player.team_id))}</td><td class="points">${player.breaks.length}</td><td>${player.breaks.map(value => value === highest ? `<strong class="season-high-break" title="Season’s highest break" aria-label="Season’s highest break: ${value}">${value}</strong>` : String(value)).join(", ")}</td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">No breaks of 25 or more recorded yet.</p>'}</section>`;
+  const entries = rows.flatMap(player=>player.breaks.map((value,index)=>({player,value,index})))
+    .sort((a,b)=>b.value-a.value || a.player.name.localeCompare(b.player.name) || a.index-b.index);
+  const valueLabel = value => value === highest ? `<strong class="season-high-break" title="Season’s highest break">${value}</strong>` : String(value);
+  const playerLink = player => `<a href="player.html?player=${encodeURIComponent(player.id)}">${h(player.name)}</a>`;
+  return `<section class="card"><h1>Break Table</h1>${entries.length ? `<div class="table-scroll"><table class="records-table"><caption class="screen-reader">All approved breaks of 25 and over, highest to lowest</caption><thead><tr><th scope="col">Break</th><th scope="col">Player</th><th scope="col">Team</th></tr></thead><tbody>${entries.map(entry=>`<tr><td class="points">${valueLabel(entry.value)}</td><td>${playerLink(entry.player)}</td><td>${h(teamName(entry.player.team_id))}</td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">No breaks of 25 or more recorded yet.</p>'}</section>${rows.length ? `<section class="card"><h2>Breaks by player</h2><div class="table-scroll"><table class="records-table"><caption class="screen-reader">Players ranked by number of breaks, with their breaks listed highest to lowest</caption><thead><tr><th scope="col">Pos</th><th scope="col">Player</th><th scope="col">Team</th><th scope="col">25+</th><th scope="col">Breaks</th></tr></thead><tbody>${rows.map(player=>`<tr><td>${player.position}</td><td>${playerLink(player)}</td><td>${h(teamName(player.team_id))}</td><td class="points">${player.breaks.length}</td><td>${player.breaks.map(valueLabel).join(", ")}</td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
+}
+function renderHandicaps() {
+ const {columns,rows}=handicapReviewTable(state.players,state.handicaps,state.reviews,state.season.tranche_ends);
+ const signed=value=>value>0 ? '+'+value : String(value);
+ const selected=rows.filter(player=>!filterTeam || player.team_id===filterTeam);
+ return `<section class="card"><h1>Handicaps</h1><div class="toolbar"><label>Team<select id="team-filter">${teamOptions(filterTeam,"All teams")}</select></label></div><div class="table-scroll"><table class="records-table handicap-table"><caption class="screen-reader">Starting handicaps and recorded handicaps after each completed review</caption><thead><tr><th scope="col">Player</th><th scope="col">Team</th><th scope="col">Starting</th>${columns.map(column=>`<th scope="col">Review ${column.index}<br><small>After round ${column.end}${column.complete ? '' : ' · Pending'}</small></th>`).join('')}<th scope="col">Current</th></tr></thead><tbody>${selected.map(player=>`<tr><td><a href="player.html?player=${encodeURIComponent(player.id)}">${h(player.name)}</a></td><td>${h(teamName(player.team_id))}</td><td>${signed(player.initial_hcp)}</td>${player.cells.map(cell=>`<td title="${h(cell.reason || 'No recorded review')}">${cell.value===null ? '—' : cell.changed ? `<strong>${signed(cell.value)}</strong>` : signed(cell.value)}</td>`).join('')}<td class="points">${signed(player.current)}</td></tr>`).join('')}</tbody></table></div><p><small>Changed handicaps are bold. — means no recorded review. Select a player for their full handicap history.</small></p></section>`;
 }
 function renderMerit() {
   const rows = rankMerit(state.merit).filter(
@@ -496,6 +507,7 @@ function render() {
     "live.html": renderLiveScores,
     "merit.html": renderMerit,
     "breaks.html": renderBreakTable,
+    "handicaps.html": renderHandicaps,
     "player.html": renderPlayer,
     "captain.html": renderCaptain,
     "admin.html": renderAdmin,
