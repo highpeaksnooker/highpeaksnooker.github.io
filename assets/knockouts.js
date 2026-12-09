@@ -77,7 +77,7 @@ function updateSelectedMatch(updateEditor=true){
  const editor=main.querySelector('#ko-result-editor');if(!editor)return;editor.innerHTML='';
  const c=data.competitions.find(c=>c.id===selected),tie=chosenMatch?drawRounds[chosenMatch.round]?.[chosenMatch.slot]:null;
  if(!isAdmin||!connected||c?.archived||!tie?.editable)return;
- editor.innerHTML=`<section class="card"><h3>${knockoutRoundLabels(drawRounds.length)[chosenMatch.round]} · Match ${tie.slot}</h3><form data-round="${tie.round}" data-slot="${tie.slot}"><div class="form-grid"><label>Confirmed winner<select name="winner" required><option value="">Choose winner…</option>${[tie.home,tie.away].map(id=>`<option value="${esc(id)}" ${tie.winner===id?'selected':''}>${esc(c.entries[id].name)}</option>`).join('')}</select></label><label>${tie.winner?'Reason for correction':'Result note'}<input name="note" required minlength="5" maxlength="300" placeholder="${tie.winner?'Explain the corrected result':'Confirmed by captain / result card'}"></label></div><div id="ko-correction-impact"></div><button ${saving?'disabled':''}>${tie.winner?'Save correction':'Record winner'}</button></form></section>`;
+ editor.innerHTML=`<section class="card"><h3>${knockoutRoundLabels(drawRounds.length)[chosenMatch.round]} · Match ${tie.slot}</h3><form data-round="${tie.round}" data-slot="${tie.slot}"><div class="form-grid"><label>Confirmed winner<select name="winner" required><option value="">Choose winner…</option>${[tie.home,tie.away].map(id=>`<option value="${esc(id)}" ${tie.winner===id?'selected':''}>${esc(c.entries[id].name)}</option>`).join('')}${tie.winner?'<option value="__reset__">Reset result — match not played</option>':''}</select></label><label>${tie.winner?'Reason for correction':'Result note'}<input name="note" required minlength="5" maxlength="300" placeholder="${tie.winner?'Explain the corrected result':'Confirmed by captain / result card'}"></label></div><div id="ko-correction-impact"></div><button ${saving?'disabled':''}>${tie.winner?'Save correction':'Record winner'}</button>${tie.winner?'<button type="button" class="secondary" data-prepare-reset>Reset result…</button>':''}</form></section>`;
 }
 function affectedKnockoutResults(tie,winner) {
  if(!tie?.winner || !winner || tie.winner===winner)return [];
@@ -88,9 +88,12 @@ function affectedKnockoutResults(tie,winner) {
 function updateCorrectionImpact(){
  const form=main.querySelector('#ko-result-editor form'),box=main.querySelector('#ko-correction-impact');if(!form||!box)return;
  const tie=drawRounds[Number(form.dataset.round)-1]?.[Number(form.dataset.slot)-1];
- const affected=affectedKnockoutResults(tie,form.querySelector('[name="winner"]').value);
+ const winner=form.querySelector('[name="winner"]').value,resetting=winner==='__reset__';
+ const affected=affectedKnockoutResults(tie,winner);
+ form.querySelector('button:not([type="button"])').textContent=resetting?'Reset result':tie?.winner?'Save correction':'Record winner';
+ const resetButton=form.querySelector('[data-prepare-reset]');if(resetButton)resetButton.hidden=resetting;
  const labels=knockoutRoundLabels(drawRounds.length),c=data.competitions.find(c=>c.id===selected);
- box.innerHTML=affected.length ? `<div class="notice"><strong>This correction clears ${affected.length} later ${affected.length===1?'result':'results'} in this branch.</strong><ul>${affected.map(record=>`<li>${esc(labels[record.round-1])} · Match ${record.slot}: ${esc(c.entries[record.winner_id]?.name||'Saved winner')}</li>`).join('')}</ul><label><input type="checkbox" name="acknowledge" required>I understand these results must be entered again.</label></div>` : '';
+ box.innerHTML=resetting ? `<div class="notice"><strong>The saved winner will be removed. This match will await a result.</strong>${affected.length?`<p>These later results in this branch will also be cleared:</p><ul>${affected.map(record=>`<li>${esc(labels[record.round-1])} · Match ${record.slot}: ${esc(c.entries[record.winner_id]?.name||'Saved winner')}</li>`).join('')}</ul>`:''}<label><input type="checkbox" name="acknowledge" required>I confirm this result should be reset${affected.length?' and the listed later results cleared':''}.</label></div>` : affected.length ? `<div class="notice"><strong>This correction clears ${affected.length} later ${affected.length===1?'result':'results'} in this branch.</strong><ul>${affected.map(record=>`<li>${esc(labels[record.round-1])} · Match ${record.slot}: ${esc(c.entries[record.winner_id]?.name||'Saved winner')}</li>`).join('')}</ul><label><input type="checkbox" name="acknowledge" required>I understand these results must be entered again.</label></div>` : '';
 }
 function jumpToRound(round){
  const viewport=main.querySelector('.ko-aligned');if(!viewport)return;
@@ -111,6 +114,8 @@ main.addEventListener('change', async e => {
   render();
 });
 main.addEventListener('click', async e => {
+  if(saving)return;
+  if(e.target.closest('[data-prepare-reset]')){main.querySelector('#ko-result-editor [name="winner"]').value='__reset__';updateCorrectionImpact();return;}
   const match=e.target.closest('.ko-match-node');if(match){chosenMatch={round:Number(match.dataset.koRound),slot:Number(match.dataset.koSlot)};updateSelectedMatch();if(isAdmin)main.querySelector('#ko-result-editor form')?.scrollIntoView?.({block:'nearest',behavior:'auto'});return;}
   if(e.target.id==='ko-clear-path'){chosenMatch=null;updateSelectedMatch();return;}
   if (e.target.id !== 'ko-refresh') return;
@@ -122,13 +127,14 @@ main.addEventListener('submit', async e => {
   const competition=data.competitions.find(c=>c.id===selected);
   if(!isAdmin||!connected||competition?.archived||!form.closest('#ko-result-editor')){notice('Administrator access to an active competition is required.',true);return;}
   const tie=drawRounds[Number(form.dataset.round)-1]?.[Number(form.dataset.slot)-1];
-  if(affectedKnockoutResults(tie,values.get('winner')).length&&!form.querySelector('[name="acknowledge"]')?.checked){notice('Please confirm the later results that will be cleared before saving this correction.',true);return;}
+  const resetting=values.get('winner')==='__reset__';
+  if((resetting||affectedKnockoutResults(tie,values.get('winner')).length)&&!form.querySelector('[name="acknowledge"]')?.checked){notice(resetting?'Please confirm the reset before saving.':'Please confirm the later results that will be cleared before saving this correction.',true);return;}
   const correcting=Boolean(tie?.winner);saving = true;
   for (const b of main.querySelectorAll('button,select,input,textarea')) b.disabled = true;
   try {
-    await rpc('record_knockout_winner', { p_competition: selected, p_round: Number(form.dataset.round), p_slot:Number(form.dataset.slot), p_revision:revisions[selected], p_winner:values.get('winner'), p_note:values.get('note') });
-    await loadResults(); saving=false;render(true,false);notice(connected ? correcting ? 'Knockout result corrected and the draw updated.' : 'Winner recorded and the draw updated.' : 'Winner saved. The latest draw could not be reloaded; refresh results before entering another winner.', !connected);
-  } catch(error) { notice(error.message, true); }
+    await rpc(resetting?'reset_knockout_result':'record_knockout_winner', { p_competition: selected, p_round: Number(form.dataset.round), p_slot:Number(form.dataset.slot), p_revision:revisions[selected], ...(resetting?{}:{p_winner:values.get('winner')}), p_note:values.get('note') });
+    await loadResults(); saving=false;render(true,false);notice(connected ? resetting ? 'Result reset. The match is awaiting a result.' : correcting ? 'Knockout result corrected and the draw updated.' : 'Winner recorded and the draw updated.' : resetting ? 'Result reset. Refresh to load the latest draw before making another change.' : 'Winner saved. The latest draw could not be reloaded; refresh results before entering another winner.', !connected);
+  } catch(error) { notice(resetting && (error.code==='PGRST202'||String(error.message).includes('reset_knockout_result')) ? 'Reset setup is not installed yet. Please run the knockout reset setup file in Supabase.' : error.message, true); }
   finally { saving = false; for(const b of main.querySelectorAll('button,select,input,textarea'))b.disabled=false; }
 });
 async function loadSeason() {
