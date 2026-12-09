@@ -32,10 +32,10 @@ async function loadResults() {
     }
   }
 }
-function render(preserveScroll=false) {
+function render(preserveScroll=false,preserveDraft=preserveScroll) {
   const renderToken=++drawRenderRevision;
-  const previousEditor=preserveScroll?main.querySelector('#ko-result-editor form'):null;
-  const editorDraft=previousEditor?{winner:previousEditor.querySelector('[name="winner"]').value,note:previousEditor.querySelector('[name="note"]').value}:null;
+  const previousEditor=preserveDraft?main.querySelector('#ko-result-editor form'):null;
+  const editorDraft=previousEditor?{winner:previousEditor.querySelector('[name="winner"]').value,note:previousEditor.querySelector('[name="note"]').value,acknowledged:previousEditor.querySelector('[name="acknowledge"]')?.checked}:null;
   const previous=main.querySelector('.ko-aligned'),scroll=preserveScroll&&previous?{left:previous.scrollLeft,top:previous.scrollTop}:null;
   document.querySelectorAll('.season-chip').forEach(node=>node.textContent=(catalog.active_season||season).replace('-','–')+' season');
   const seasonFilter=catalog.installed?`<label>Season<select id="ko-season">${catalog.seasons.map(s=>`<option value="${esc(s.id)}" ${s.id===season?'selected':''}>${esc(s.name)}${s.archived?' · previous league season':''}</option>`).join('')}</select></label>`:'';
@@ -44,17 +44,19 @@ function render(preserveScroll=false) {
   if(drawCompetition!==season+':'+c.id){chosenMatch=null;jumpRound=0;drawCompetition=season+':'+c.id;}
   drawRounds=buildBracket(c,records);drawLayout=knockoutGeometry(drawRounds,{mobile:(window.innerWidth||1024)<600});
   const labels=knockoutRoundLabels(drawRounds.length),final=drawRounds.at(-1)[0];
+  const manager=isAdmin&&connected&&!c.archived ? `<section class="card ko-admin-manager" id="ko-admin-results"><h2>Manage knockout results</h2><label>Match<select id="ko-admin-match"><option value="">Choose a match to record or amend…</option>${drawRounds.map((ties,r)=>`<optgroup label="${esc(labels[r])}">${ties.filter(tie=>tie.editable).map(tie=>`<option value="${r}-${tie.slot-1}">${esc(labels[r])} · Match ${tie.slot}: ${esc(c.entries[tie.home].name)} v ${esc(c.entries[tie.away].name)}${tie.winner?' · Result saved':''}</option>`).join('')}</optgroup>`).join('')}</select></label><div id="ko-result-editor" class="ko-result-editor"></div></section>` : '';
+
   main.innerHTML=`<div class="heading"><div><div class="eyebrow">${esc(season.replace('-','–'))} season</div><h1>Knockout draws.</h1><p class="intro">Follow each competition from the opening draw to the final.</p></div></div>
    <div class="ko-layout-controls">${seasonFilter}<label for="competition-select">Competition<select id="competition-select">${data.competitions.map(x=>`<option value="${esc(x.id)}" ${x.id===c.id?'selected':''}>${esc(x.title)}</option>`).join('')}</select></label><label for="ko-round-jump">Jump to round<select id="ko-round-jump">${labels.map((label,r)=>`<option value="${r}" ${r===jumpRound?'selected':''}>${label}</option>`).join('')}</select></label><button type="button" class="secondary" id="ko-refresh">Refresh results</button><button type="button" class="secondary" id="ko-clear-path" hidden>Clear highlighted path</button></div>
    <section aria-labelledby="draw-title"><div class="ko-draw-caption"><h2 id="draw-title">${esc(c.title)}</h2><span>${Object.keys(c.entries).length} ${c.format==='Doubles'?'pairs':'players'}</span></div>${(c.notes||[]).map(n=>`<p class="notice">${esc(n)}</p>`).join('')}
    ${!connected?'<p class="notice">Confirmed draw shown. Live result updates are temporarily unavailable. Refresh to try again.</p>':''}
-   ${isAdmin&&connected?`<p class="notice">${c.archived?'Archived competition · results are read-only.':'Administrator: select a match to record its confirmed winner. Correcting an earlier result clears results later in that branch.'}</p>`:''}
+   ${isAdmin&&connected?`<p class="notice">${c.archived?'Archived competition · results are read-only.':'Administrator: use Manage knockout results to record or correct a winner.'}</p>`:''}
    <p class="ko-draw-instruction">Swipe or scroll across the draw. Select a match to highlight its route to the final. Deadlines do not automatically decide a winner.</p>
-   <p id="ko-path-description" class="ko-path-description" aria-live="polite"></p><div id="ko-result-editor" class="ko-result-editor"></div>
+   <p id="ko-path-description" class="ko-path-description" aria-live="polite"></p>${manager}
    ${alignedKnockoutMarkup(c,drawRounds,drawLayout)}
    ${final.winner?`<p class="ko-layout-champion"><strong>Champion: ${esc(c.entries[final.winner].name)}</strong></p>`:''}</section><p class="section-gap">${esc(data.general_notes?.[1]||'')}</p>`;
   updateSelectedMatch();
-  if(editorDraft){const form=main.querySelector('#ko-result-editor form');if(form){form.querySelector('[name="winner"]').value=editorDraft.winner;form.querySelector('[name="note"]').value=editorDraft.note;}}
+  if(editorDraft){const form=main.querySelector('#ko-result-editor form');if(form){form.querySelector('[name="winner"]').value=editorDraft.winner;form.querySelector('[name="note"]').value=editorDraft.note;updateCorrectionImpact();const acknowledgement=form.querySelector('[name="acknowledge"]');if(acknowledgement)acknowledgement.checked=Boolean(editorDraft.acknowledged);}}
   const applySizing=()=>{
    if(renderToken!==drawRenderRevision)return;
    const nodes=[...main.querySelectorAll('.ko-match-node')];
@@ -70,11 +72,25 @@ function updateSelectedMatch(updateEditor=true){
  for(const line of main.querySelectorAll('.ko-connector'))line.classList.toggle('is-highlighted',keys.has(line.dataset.from)&&keys.has(line.dataset.to));
  const clear=main.querySelector('#ko-clear-path');if(clear)clear.hidden=!chosenMatch;
  const description=main.querySelector('#ko-path-description');if(description)description.textContent=chosenMatch?`${knockoutRoundLabels(drawRounds.length)[chosenMatch.round]} · Match ${chosenMatch.slot+1} · highlighted route to the final`:'';
+ const picker=main.querySelector('#ko-admin-match');if(picker)picker.value=chosenMatch ? chosenMatch.round+'-'+chosenMatch.slot : '';
  if(!updateEditor)return;
  const editor=main.querySelector('#ko-result-editor');if(!editor)return;editor.innerHTML='';
  const c=data.competitions.find(c=>c.id===selected),tie=chosenMatch?drawRounds[chosenMatch.round]?.[chosenMatch.slot]:null;
  if(!isAdmin||!connected||c?.archived||!tie?.editable)return;
- editor.innerHTML=`<section class="card"><h3>${knockoutRoundLabels(drawRounds.length)[chosenMatch.round]} · Match ${tie.slot}</h3><form data-round="${tie.round}" data-slot="${tie.slot}"><div class="form-grid"><label>Confirmed winner<select name="winner" required><option value="">Choose winner…</option>${[tie.home,tie.away].map(id=>`<option value="${esc(id)}" ${tie.winner===id?'selected':''}>${esc(c.entries[id].name)}</option>`).join('')}</select></label><label>Result note<input name="note" required minlength="5" maxlength="300" placeholder="Confirmed by captain / result card"></label></div><button ${saving?'disabled':''}>${tie.winner?'Update winner':'Record winner'}</button></form></section>`;
+ editor.innerHTML=`<section class="card"><h3>${knockoutRoundLabels(drawRounds.length)[chosenMatch.round]} · Match ${tie.slot}</h3><form data-round="${tie.round}" data-slot="${tie.slot}"><div class="form-grid"><label>Confirmed winner<select name="winner" required><option value="">Choose winner…</option>${[tie.home,tie.away].map(id=>`<option value="${esc(id)}" ${tie.winner===id?'selected':''}>${esc(c.entries[id].name)}</option>`).join('')}</select></label><label>${tie.winner?'Reason for correction':'Result note'}<input name="note" required minlength="5" maxlength="300" placeholder="${tie.winner?'Explain the corrected result':'Confirmed by captain / result card'}"></label></div><div id="ko-correction-impact"></div><button ${saving?'disabled':''}>${tie.winner?'Save correction':'Record winner'}</button></form></section>`;
+}
+function affectedKnockoutResults(tie,winner) {
+ if(!tie?.winner || !winner || tie.winner===winner)return [];
+ const affected=[];let round=tie.round+1,slot=Math.ceil(tie.slot/2);
+ while(round<=drawRounds.length){const record=records.find(record=>record.competition_id===selected&&record.round===round&&record.slot===slot);if(record)affected.push(record);round++;slot=Math.ceil(slot/2);}
+ return affected;
+}
+function updateCorrectionImpact(){
+ const form=main.querySelector('#ko-result-editor form'),box=main.querySelector('#ko-correction-impact');if(!form||!box)return;
+ const tie=drawRounds[Number(form.dataset.round)-1]?.[Number(form.dataset.slot)-1];
+ const affected=affectedKnockoutResults(tie,form.querySelector('[name="winner"]').value);
+ const labels=knockoutRoundLabels(drawRounds.length),c=data.competitions.find(c=>c.id===selected);
+ box.innerHTML=affected.length ? `<div class="notice"><strong>This correction clears ${affected.length} later ${affected.length===1?'result':'results'} in this branch.</strong><ul>${affected.map(record=>`<li>${esc(labels[record.round-1])} · Match ${record.slot}: ${esc(c.entries[record.winner_id]?.name||'Saved winner')}</li>`).join('')}</ul><label><input type="checkbox" name="acknowledge" required>I understand these results must be entered again.</label></div>` : '';
 }
 function jumpToRound(round){
  const viewport=main.querySelector('.ko-aligned');if(!viewport)return;
@@ -84,6 +100,9 @@ function jumpToRound(round){
  if(viewport.scrollTo)viewport.scrollTo(target);else{viewport.scrollLeft=target.left;viewport.scrollTop=target.top;}
 }
 main.addEventListener('change', async e => {
+  if(saving)return;
+  if(e.target.id==='ko-admin-match'){const value=e.target.value;chosenMatch=value?{round:Number(value.split('-')[0]),slot:Number(value.split('-')[1])}:null;updateSelectedMatch();return;}
+  if(e.target.name==='winner'){updateCorrectionImpact();return;}
   if(e.target.id==='ko-round-jump'){jumpToRound(Number(e.target.value));return;}
   if(e.target.id==='ko-season'){season=e.target.value;const url=new URL(location.href);url.searchParams.set('season',season);history.replaceState(null,'',url);try{await loadSeason();}catch(error){notice(error.message,true);}return;}
   if (e.target.id !== 'competition-select') return;
@@ -92,20 +111,25 @@ main.addEventListener('change', async e => {
   render();
 });
 main.addEventListener('click', async e => {
-  const match=e.target.closest('.ko-match-node');if(match){chosenMatch={round:Number(match.dataset.koRound),slot:Number(match.dataset.koSlot)};updateSelectedMatch();return;}
+  const match=e.target.closest('.ko-match-node');if(match){chosenMatch={round:Number(match.dataset.koRound),slot:Number(match.dataset.koSlot)};updateSelectedMatch();if(isAdmin)main.querySelector('#ko-result-editor form')?.scrollIntoView?.({block:'nearest',behavior:'auto'});return;}
   if(e.target.id==='ko-clear-path'){chosenMatch=null;updateSelectedMatch();return;}
   if (e.target.id !== 'ko-refresh') return;
   await loadResults(); render(); notice(connected ? 'Latest knockout results loaded.' : 'Draw loaded. Live updates are not connected yet.');
 });
 main.addEventListener('submit', async e => {
   e.preventDefault(); if (saving) return;
-  const form = e.target, values = new FormData(form); saving = true;
-  for (const b of main.querySelectorAll('button')) b.disabled = true;
+  const form = e.target, values = new FormData(form);
+  const competition=data.competitions.find(c=>c.id===selected);
+  if(!isAdmin||!connected||competition?.archived||!form.closest('#ko-result-editor')){notice('Administrator access to an active competition is required.',true);return;}
+  const tie=drawRounds[Number(form.dataset.round)-1]?.[Number(form.dataset.slot)-1];
+  if(affectedKnockoutResults(tie,values.get('winner')).length&&!form.querySelector('[name="acknowledge"]')?.checked){notice('Please confirm the later results that will be cleared before saving this correction.',true);return;}
+  const correcting=Boolean(tie?.winner);saving = true;
+  for (const b of main.querySelectorAll('button,select,input,textarea')) b.disabled = true;
   try {
     await rpc('record_knockout_winner', { p_competition: selected, p_round: Number(form.dataset.round), p_slot:Number(form.dataset.slot), p_revision:revisions[selected], p_winner:values.get('winner'), p_note:values.get('note') });
-    await loadResults(); saving=false;render(true);notice(connected ? 'Winner recorded and the draw updated.' : 'Winner saved. The latest draw could not be reloaded; refresh results before entering another winner.', !connected);
+    await loadResults(); saving=false;render(true,false);notice(connected ? correcting ? 'Knockout result corrected and the draw updated.' : 'Winner recorded and the draw updated.' : 'Winner saved. The latest draw could not be reloaded; refresh results before entering another winner.', !connected);
   } catch(error) { notice(error.message, true); }
-  finally { saving = false; for(const b of main.querySelectorAll('button'))b.disabled=false; }
+  finally { saving = false; for(const b of main.querySelectorAll('button,select,input,textarea'))b.disabled=false; }
 });
 async function loadSeason() {
   if(season==='2026-27') {

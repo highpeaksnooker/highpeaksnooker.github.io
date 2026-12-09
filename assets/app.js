@@ -470,6 +470,7 @@ function renderAdmin() {
     ) +
     accountBar() +
     adminScorecards() +
+    '<section class="card"><h2>Knockout results</h2><a class="button secondary" href="/knockouts.html#ko-admin-results">Record or amend knockout results</a></section>' +
     seasonClosePanel(state) +
     captainPinManagement() +
     (state.scorecard_workflow === 1 ? '<p class="badge">Scorecard amendment protection active</p>' : '<div class="notice">Scorecard amendment protection needs the database update installed in Supabase. Live Scores is already available.</div>') +
