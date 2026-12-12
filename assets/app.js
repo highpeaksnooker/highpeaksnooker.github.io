@@ -31,6 +31,7 @@ const notifiedAmendments = new Set();
 let pinStatus = {ready:false,teams:[]};
 let captainLoginTeam = "";
 let tickerPaused = false;
+let playerSearch = "";
 let filterTeam = "",
   filterRound = "";
 let adminMatchStatus = "approval";
@@ -245,22 +246,27 @@ function renderHandicaps() {
  const selected=rows.filter(player=>!filterTeam || player.team_id===filterTeam);
  return `<section class="card"><h1>Handicaps</h1><div class="toolbar"><label>Team<select id="team-filter">${teamOptions(filterTeam,"All teams")}</select></label></div><div class="table-scroll"><table class="records-table handicap-table"><caption class="screen-reader">Starting handicaps and recorded handicaps after each completed review</caption><thead><tr><th scope="col">Player</th><th scope="col">Team</th><th scope="col">Starting</th>${columns.map(column=>`<th scope="col">Review ${column.index}<br><small>After round ${column.end}${column.complete ? '' : ' · Pending'}</small></th>`).join('')}<th scope="col">Current</th></tr></thead><tbody>${selected.map(player=>`<tr><td><a href="player.html?player=${encodeURIComponent(player.id)}">${h(player.name)}</a></td><td>${h(teamName(player.team_id))}</td><td>${signed(player.initial_hcp)}</td>${player.cells.map(cell=>`<td title="${h(cell.reason || 'No recorded review')}">${cell.value===null ? '—' : cell.changed ? `<strong>${signed(cell.value)}</strong>` : signed(cell.value)}</td>`).join('')}<td class="points">${signed(player.current)}</td></tr>`).join('')}</tbody></table></div><p><small>Changed handicaps are bold. — means no recorded review. Select a player for their full handicap history.</small></p></section>`;
 }
+function matchesPlayerSearch(player) {
+ const normalized=value=>String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase();
+ const name=normalized(player.name);
+ return normalized(playerSearch).trim().split(/\s+/).every(word=>name.includes(word));
+}
 function renderMerit() {
   const rows = rankMerit(state.merit).filter(
-    (p) => !filterTeam || p.team_id === filterTeam,
+    (p) => (!filterTeam || p.team_id === filterTeam) && matchesPlayerSearch(p),
   );
+  const players=state.players.filter(p=>(!filterTeam || p.team_id===filterTeam) && matchesPlayerSearch(p));
   return (
     heading(
       "Players & merit.",
       "",
     ) +
-    `<div class="toolbar"><label>Team<select id="team-filter">${teamOptions(filterTeam, "All teams")}</select></label><button type="button" class="secondary" data-export="players">Download roster CSV</button></div><section class="card"><h2>Individual merit</h2>${rows.length ? `<div class="table-scroll"><table><thead><tr>${["Pos", "Player", "Team", "P", "W", "L", "±", "25+", "High"].map((x) => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.map((p) => `<tr><td>${p.position}${p.tied ? " =" : ""}</td><td><a href="player.html?player=${encodeURIComponent(p.id)}">${h(p.name)}</a></td><td>${h(teamName(p.team_id))}</td>${[p.played, p.won, p.lost, p.diff, p.breaks25, p.high].map((n) => `<td>${n}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : empty("The season starts here.", "Rankings will appear when match results are approved.")}<p><small>Tie-breaks: wins → win difference → number of 25+ breaks → highest break. Players still level share a position.</small></p></section><section class="card"><h2>Registered players & handicaps</h2>${!state.season.ready ? '<p class="warning-text">Proposed carry-forward roster — awaiting administrator verification.</p>' : ""}<div class="table-scroll"><table><thead><tr><th>Player</th><th>Team</th><th>Starting HCP</th><th>Current HCP</th><th>Review</th></tr></thead><tbody>${state.players
-      .filter((p) => !filterTeam || p.team_id === filterTeam)
+    `<div class="toolbar"><label class="player-search">Search players<input id="player-search" type="search" placeholder="Type a player’s name" value="${h(playerSearch)}" autocomplete="off" aria-controls="merit-results player-roster"></label><label>Team<select id="team-filter">${teamOptions(filterTeam, "All teams")}</select></label><button type="button" class="secondary" data-export="players">Download roster CSV</button></div><p class="player-search-count" role="status" aria-live="polite">${players.length} ${players.length===1?"player":"players"}${playerSearch.trim()?" found":""}</p><section class="card" id="merit-results"><h2>Individual merit</h2>${rows.length ? `<div class="table-scroll"><table><thead><tr>${["Pos", "Player", "Team", "P", "W", "L", "±", "25+", "High"].map((x) => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.map((p) => `<tr><td>${p.position}${p.tied ? " =" : ""}</td><td><a href="player.html?player=${encodeURIComponent(p.id)}">${h(p.name)}</a></td><td>${h(teamName(p.team_id))}</td>${[p.played, p.won, p.lost, p.diff, p.breaks25, p.high].map((n) => `<td>${n}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : playerSearch.trim() || filterTeam ? empty("No matching merit records.", "Players without approved results can be found in the roster below.") : empty("The season starts here.", "Rankings will appear when match results are approved.")}<p><small>Tie-breaks: wins → win difference → number of 25+ breaks → highest break. Players still level share a position.</small></p></section><section class="card" id="player-roster"><h2>Registered players & handicaps</h2>${!state.season.ready ? '<p class="warning-text">Proposed carry-forward roster — awaiting administrator verification.</p>' : ""}<div class="table-scroll"><table><thead><tr><th>Player</th><th>Team</th><th>Starting HCP</th><th>Current HCP</th><th>Review</th></tr></thead><tbody>${players
       .map(
         (p) =>
           `<tr><td><a href="player.html?player=${p.id}">${h(p.name)}</a></td><td>${h(teamName(p.team_id))}</td><td>${p.initial_hcp}</td><td>${p.current_hcp}</td><td>${p.is_new && !p.reviewed_at ? "Manual review after 3 matches" : "Tranche review"}</td></tr>`,
       )
-      .join("")}</tbody></table></div></section>`
+      .join("") || '<tr><td colspan="5">No players match your search.</td></tr>'}</tbody></table></div></section>`
   );
 }
 function renderPlayer() {
@@ -545,6 +551,15 @@ async function refresh(force = false) {
   render();
 }
 main.addEventListener("input", (e) => {
+  if(e.target.id === "player-search") {
+    if(e.isComposing)return;
+    const start=e.target.selectionStart,end=e.target.selectionEnd;
+    playerSearch=e.target.value;render();
+    const input=document.getElementById("player-search");
+    input.focus({preventScroll:true});
+    if(typeof start==='number' && typeof input.setSelectionRange==='function')input.setSelectionRange(start,end);
+    return;
+  }
   if (e.target.closest("form")) dirty = true;
 });
 main.addEventListener("change", (e) => {

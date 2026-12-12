@@ -1,0 +1,1 @@
+.toolbar .player-search{flex:1;min-width:min(100%,240px)}.player-search input{width:100%;min-height:44px;font-size:16px}.player-search-count{font-size:14px;color:#53685c;margin:0 0 18px}.toolbar:has(.player-search){flex-wrap:wrap}
