@@ -255,13 +255,14 @@ function renderMerit() {
   const rows = rankMerit(state.merit).filter(
     (p) => (!filterTeam || p.team_id === filterTeam) && matchesPlayerSearch(p),
   );
-  const players=state.players.filter(p=>(!filterTeam || p.team_id===filterTeam) && matchesPlayerSearch(p));
+  const players=state.players.filter(p=>p.active && (!filterTeam || p.team_id===filterTeam) && matchesPlayerSearch(p));
+  const found = new Set([...players, ...rows].map(p=>p.id)).size;
   return (
     heading(
       "Players & merit.",
       "",
     ) +
-    `<div class="toolbar"><label class="player-search">Search players<input id="player-search" type="search" placeholder="Type a player’s name" value="${h(playerSearch)}" autocomplete="off" aria-controls="merit-results player-roster"></label><label>Team<select id="team-filter">${teamOptions(filterTeam, "All teams")}</select></label><button type="button" class="secondary" data-export="players">Download roster CSV</button></div><p class="player-search-count" role="status" aria-live="polite">${players.length} ${players.length===1?"player":"players"}${playerSearch.trim()?" found":""}</p><section class="card" id="merit-results"><h2>Individual merit</h2>${rows.length ? `<div class="table-scroll"><table><thead><tr>${["Pos", "Player", "Team", "P", "W", "L", "±", "25+", "High"].map((x) => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.map((p) => `<tr><td>${p.position}${p.tied ? " =" : ""}</td><td><a href="player.html?player=${encodeURIComponent(p.id)}">${h(p.name)}</a></td><td>${h(teamName(p.team_id))}</td>${[p.played, p.won, p.lost, p.diff, p.breaks25, p.high].map((n) => `<td>${n}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : playerSearch.trim() || filterTeam ? empty("No matching merit records.", "Players without approved results can be found in the roster below.") : empty("The season starts here.", "Rankings will appear when match results are approved.")}<p><small>Tie-breaks: wins → win difference → number of 25+ breaks → highest break. Players still level share a position.</small></p></section><section class="card" id="player-roster"><h2>Registered players & handicaps</h2>${!state.season.ready ? '<p class="warning-text">Proposed carry-forward roster — awaiting administrator verification.</p>' : ""}<div class="table-scroll"><table><thead><tr><th>Player</th><th>Team</th><th>Starting HCP</th><th>Current HCP</th><th>Review</th></tr></thead><tbody>${players
+    `<div class="toolbar"><label class="player-search">Search players<input id="player-search" type="search" placeholder="Type a player’s name" value="${h(playerSearch)}" autocomplete="off" aria-controls="merit-results player-roster"></label><label>Team<select id="team-filter">${teamOptions(filterTeam, "All teams")}</select></label><button type="button" class="secondary" data-export="players">Download roster CSV</button></div><p class="player-search-count" role="status" aria-live="polite">${found} ${found===1?"player":"players"}${playerSearch.trim()?" found":""}</p><section class="card" id="merit-results"><h2>Individual merit</h2>${rows.length ? `<div class="table-scroll"><table><thead><tr>${["Pos", "Player", "Team", "P", "W", "L", "±", "25+", "High"].map((x) => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.map((p) => `<tr><td>${p.position}${p.tied ? " =" : ""}</td><td><a href="player.html?player=${encodeURIComponent(p.id)}">${h(p.name)}</a></td><td>${h(teamName(p.team_id))}</td>${[p.played, p.won, p.lost, p.diff, p.breaks25, p.high].map((n) => `<td>${n}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : playerSearch.trim() || filterTeam ? empty("No matching merit records.", "Players without approved results can be found in the roster below.") : empty("The season starts here.", "Rankings will appear when match results are approved.")}<p><small>Tie-breaks: wins → win difference → number of 25+ breaks → highest break. Players still level share a position.</small></p></section><section class="card" id="player-roster"><h2>Registered players & handicaps</h2>${!state.season.ready ? '<p class="warning-text">Proposed carry-forward roster — awaiting administrator verification.</p>' : ""}<div class="table-scroll"><table><thead><tr><th>Player</th><th>Team</th><th>Starting HCP</th><th>Current HCP</th><th>Review</th></tr></thead><tbody>${players
       .map(
         (p) =>
           `<tr><td><a href="player.html?player=${p.id}">${h(p.name)}</a></td><td>${h(teamName(p.team_id))}</td><td>${p.initial_hcp}</td><td>${p.current_hcp}</td><td>${p.is_new && !p.reviewed_at ? "Manual review after 3 matches" : "Tranche review"}</td></tr>`,
@@ -287,7 +288,7 @@ function renderPlayer() {
   return (
     heading(
       h(p.name),
-      h(teamName(p.team_id)) + ` · Current handicap ${p.current_hcp}`,
+      h(teamName(p.team_id)) + (p.active ? "" : " · Inactive") + ` · Current handicap ${p.current_hcp}`,
       '<a href="merit.html">← All players</a>',
     ) +
     `<section class="card"><h2>Approved league frames</h2>${rows.length ? rows.map(({ m, f }) => `<div class="frame"><strong>Round ${m.round} · ${date(m.date)}</strong><p>${h(playerName(f.home_player))} ${f.is_walkover ? "— awarded frame —" : f.home_points+"–"+f.away_points} ${h(playerName(f.away_player))}</p><small>Winner: ${h(playerName(f.winner === "home" ? f.home_player : f.away_player))}</small>${(f.home_player === id ? f.home_breaks : f.away_breaks).length ? `<p class="player-game-breaks"><strong>Breaks:</strong> ${h((f.home_player === id ? f.home_breaks : f.away_breaks).join(", "))}</p>` : ""}</div>`).join("") : empty("No approved appearances yet.", "Frame history will appear here.")}</section><section class="card"><h2>Handicap history</h2><p>Season starting handicap: ${p.initial_hcp}</p>${state.handicaps
@@ -458,6 +459,107 @@ function auditActorName(actor) {
   };
   return administrators[actor] || (actor ? "Account " + actor : "System");
 }
+function registrationLabel(p) {
+  const name = p.name.trim().toLocaleLowerCase();
+  const duplicate = state.players.some(other =>
+    other.id !== p.id && other.team_id === p.team_id && other.name.trim().toLocaleLowerCase() === name);
+  return duplicate ? p.name + " (ref " + p.id.slice(0, 8) + ")" : p.name;
+}
+function rosterChoices(team) {
+  const players = state.players.filter(p => !team || p.team_id === team)
+    .map(p => ({id:p.id, label:registrationLabel(p) + (team ? "" : " · " + teamName(p.team_id)) + (p.active ? "" : " (removed)")}));
+  return options(players, "id", "label", "", players.length ? "Choose a player…" : "No players for this team");
+}
+function playerManagementPanel() {
+  return `<details class="card" id="manage-players">
+    <summary>Manage players</summary>
+    <form data-action="manage-player">
+      <div class="form-grid">
+        <label>Current team<select name="source">${teamOptions("", "All teams")}</select></label>
+        <label>Player<select name="player" required>${rosterChoices("")}</select></label>
+      </div>
+      <div data-player-options aria-live="polite"></div>
+    </form>
+  </details>`;
+}
+function playerChangeOptions(p) {
+  const match = state.matches.find(m => m.status !== "approved" && (
+    m.lineups.some(l => l.player_ids.includes(p.id)) ||
+    m.frames.some(f => f.home_player === p.id || f.away_player === p.id) ||
+    m.substitutions?.some(s => !s.accepted && s.player_id === p.id)
+  ));
+  const played = state.merit.find(row => row.id === p.id)?.played || 0;
+  const details = `<p><strong>${h(registrationLabel(p))}</strong> · ${h(teamName(p.team_id))} · Handicap ${h(p.current_hcp)} · ${played} ${played === 1 ? "appearance" : "appearances"}</p>`;
+  if (match) return details + `<p class="notice">Resolve the scorecard or substitution for ${h(teamName(match.home_id))} v ${h(teamName(match.away_id))} in round ${h(match.round)} before changing this player.</p>`;
+  const actions = p.active
+    ? `<label>Action<select name="change" required>
+         <option value="">Choose an action…</option>
+         <option value="transfer" ${played ? "disabled" : ""}>Transfer to another team</option>
+         <option value="remove">Remove from team</option>
+       </select></label>
+       ${played ? '<p class="muted"><a href="/rules.html">Rule 15</a> prevents a transfer after the first league appearance.</p>' : ""}`
+    : '<input type="hidden" name="change" value="restore">';
+  return details + actions + '<div data-player-destination></div><div data-player-confirmation></div>';
+}
+function updatePlayerForm(form, field) {
+  const playerInput = form.querySelector('[name="player"]');
+  const controls = form.querySelector("[data-player-options]");
+  if (field === "source") playerInput.innerHTML = rosterChoices(form.querySelector('[name="source"]').value);
+  const p = state.players.find(row => row.id === playerInput.value);
+  if (field === "player" || field === "source") controls.innerHTML = p ? playerChangeOptions(p) : "";
+  const action = controls.querySelector('[name="change"]')?.value;
+  if (!p || !controls.querySelector("[data-player-confirmation]")) return;
+  const destination = controls.querySelector("[data-player-destination]");
+  if (field !== "destination") {
+    destination.innerHTML = action === "transfer"
+      ? `<label>New team<select name="destination" required>${options(state.teams.filter(t => t.id !== p.team_id), "id", "name")}</select></label>` : "";
+  }
+  const target = destination.querySelector("select")?.value;
+  const confirm = controls.querySelector("[data-player-confirmation]");
+  confirm.innerHTML = "";
+  if (!action || (action === "transfer" && !target)) return;
+  const message = action === "transfer" ? `Transfer ${registrationLabel(p)} from ${teamName(p.team_id)} to ${teamName(target)}`
+    : action === "remove" ? `Remove ${registrationLabel(p)} from ${teamName(p.team_id)}`
+    : `Restore ${registrationLabel(p)} to ${teamName(p.team_id)}`;
+  const description = action === "remove" ? "Captains will no longer be able to select this player. You can restore them here."
+    : `This player will be available for selection by ${teamName(target || p.team_id)}.`;
+  const conflict = action !== "remove" && state.players.some(other =>
+    other.active && other.id !== p.id && other.team_id === (target || p.team_id) &&
+    other.name.trim().toLocaleLowerCase() === p.name.trim().toLocaleLowerCase());
+  confirm.innerHTML = `${conflict ? '<p class="notice">This team already has an active player with the same name. Check that these are different people before continuing.</p>' : ""}
+    <p>${h(description)} Previous results, merit and handicaps stay on record.</p>
+    <label>Note for recent activity (optional)<input name="reason" maxlength="300"></label>
+    <label><input type="checkbox" name="confirm" required> ${h(message)}</label>
+    <button type="submit">${{remove:"Remove player",restore:"Restore player",transfer:"Transfer player"}[action]}</button>`;
+}
+async function savePlayerChange(data) {
+  if (!admin()) throw new Error("Administrator access required.");
+  const p = state.players.find(row => row.id === data.get("player"));
+  const action = data.get("change");
+  const target = data.get("destination") || null;
+  if (!p || !data.has("confirm") || !(p.active ? ["transfer", "remove"] : ["restore"]).includes(action))
+    throw new Error("Choose a player and confirm the change.");
+  if (action === "transfer" && !state.teams.some(t => t.id === target && t.id !== p.team_id))
+    throw new Error("Choose a different team.");
+  try {
+    await rpc("manage_player", {
+      p_player:p.id, p_expected_team:p.team_id, p_action:action,
+      p_destination:target, p_reason:String(data.get("reason") || "").trim(),
+    });
+  } catch (error) {
+    if (/could not find the function.*manage_player|manage_player.*does not exist/i.test(error.message))
+      throw new Error("Run the one-time Player management setup in Supabase first. No change was made.");
+    throw error;
+  }
+  if (action === "transfer") return `${registrationLabel(p)} transferred to ${teamName(target)}.`;
+  return `${registrationLabel(p)} ${action === "remove" ? "removed from" : "restored to"} ${teamName(p.team_id)}.`;
+}
+function activityDetails(entry) {
+  const d = entry.details;
+  if (!d || !["player_removed","player_restored","player_transferred"].includes(entry.action)) return JSON.stringify(d);
+  const teams = entry.action === "player_transferred" ? teamName(d.fromTeam) + " to " + teamName(d.toTeam) : teamName(d.fromTeam);
+  return [d.name, teams, d.reason, d.player && "Ref " + d.player.slice(0,8)].filter(Boolean).join(" · ");
+}
 function renderAdmin() {
   if (!session) return login();
   if (recovery) return passwordForm();
@@ -468,7 +570,7 @@ function renderAdmin() {
         "This account does not have administrator permissions.",
       ) + '<a href="captain.html">Return to captain area</a>'
     );
-  const pending = state.notifications.filter((n) => !n.resolved_at);
+  const pending = state.notifications.filter(n => !n.resolved_at && state.players.some(p => p.id === n.player_id && p.active));
   return (
     heading(
       "Keep the league moving.",
@@ -477,12 +579,13 @@ function renderAdmin() {
     accountBar() +
     adminScorecards() +
     '<section class="card"><h2>Knockout results</h2><a class="button secondary" href="/knockouts.html#ko-admin-results">Record or amend knockout results</a></section>' +
+    playerManagementPanel() +
     seasonClosePanel(state) +
     captainPinManagement() +
     (state.scorecard_workflow === 1 ? '<p class="badge">Scorecard amendment protection active</p>' : '<div class="notice">Scorecard amendment protection needs the database update installed in Supabase. Live Scores is already available.</div>') +
     '<section class="card"><h2>2025–26 season</h2><p>Archived website and incomplete records from the previous season.</p><a class="button secondary" href="/seasons/2025-26/index.html">View 2025–26 archive</a></section>' +
     `<section class="card"><h2>Season setup</h2><p>${state.season.ready ? "Roster confirmed. Captain selections are open." : "Check the carried-forward player list, starting handicaps and team assignments before opening captain selections."}</p>${state.players
-      .filter((p) => p.roster_note)
+      .filter((p) => p.active && p.roster_note)
       .map(
         (p) => `<p class="warning-text">${h(p.name)}: ${h(p.roster_note)}</p>`,
       )
@@ -493,12 +596,12 @@ function renderAdmin() {
  <details class="card"><summary>Team logins & password resets</summary><p>Create a team login or replace its password. The captain signs in with the team username; no email inbox is needed.</p><form data-action="captain-account"><label>Team<select name="team" id="captain-account-team" required>${options(state.teams.filter(team => !pinStatus.teams.includes(team.id)), "id", "name")}</select></label><p>Username: <strong id="captain-account-username">Choose a team</strong></p><div class="form-grid"><label>New password<input type="password" name="newPassword" autocomplete="new-password" minlength="12" maxlength="128" required></label><label>Repeat new password<input type="password" name="repeatPassword" autocomplete="new-password" minlength="12" maxlength="128" required></label></div><label><input type="checkbox" required>I understand this will replace the password if the team account already exists.</label><button>Save team login</button></form><p><small>Share the username and password privately with the captain. Passwords are not displayed or stored in the league activity log.</small></p></details>
  <details class="card"><summary>Add a fixture</summary><form data-action="fixture"><div class="form-grid"><label>Round<input type="number" name="round" min="1" max="18" required></label><label>Date<input name="date" type="date" required></label><label>Home team<select name="home" required>${teamOptions()}</select></label><label>Away team<select name="away" required>${teamOptions()}</select></label></div><button>Add fixture</button></form><p><small>Add the actual fixtures. Each team can play once per round. Enter earlier scorecards in round order so handicap reviews apply correctly.</small></p></details>
  <details class="card"><summary>Register a player</summary><form data-action="add-player"><div class="form-grid"><label>Full name<input name="name" required minlength="2" maxlength="120"></label><label>Team<select name="team" required>${teamOptions()}</select></label><label>Starting handicap<input type="number" name="hcp" min="-28" max="35" value="14" required></label></div><label><input type="checkbox" name="new" checked>New to the league — manual review after three appearances</label><button>Register player</button></form></details>
- <details class="card"><summary>Update a registration</summary><form data-action="registration"><label>Player<select name="player" id="registration-player" required>${options(state.players, "id", "name")}</select></label><label>Full name<input name="name" required minlength="2" maxlength="120"></label><label>Team<select name="team" required>${teamOptions()}</select></label><label><input type="checkbox" name="active" checked>Active this season</label><label><input type="checkbox" name="new">New to the league</label><button>Save registration</button></form><p><small>Registration details can be changed here before the player is selected for a match.</small></p></details>
+ <details class="card"><summary>Update a registration</summary><form data-action="registration"><label>Player<select name="player" id="registration-player" required>${rosterChoices("")}</select></label><label>Full name<input name="name" required minlength="2" maxlength="120"></label><label><input type="checkbox" name="new">New to the league</label><button>Save registration</button></form><p><small>Edit the name or new player status before the first selection. Use Manage players for transfers and removals.</small></p></details>
  <details class="card"><summary>Correct a starting handicap</summary><form data-action="initial-hcp"><label>Player<select name="player" required>${options(state.players, "id", "name")}</select></label><label>Starting handicap<input name="hcp" type="number" required min="-28" max="35"></label><button>Save starting handicap</button></form><p><small>Available only before this player is selected for a match.</small></p></details>
  <details class="card"><summary>Add a points adjustment</summary><form data-action="adjustment"><label>Team<select name="team" required>${teamOptions()}</select></label><label>Points (negative for a penalty)<input name="points" type="number" min="-100" max="100" required></label><label>Reason<input name="reason" required minlength="5"></label><button>Record adjustment</button></form></details>
  <section class="card"><h2>Handicap tranche reviews</h2>${[5, 10, 15].map((e) => `<p>Rounds ${e - 4}–${e}: <span class="badge ${state.reviews.some((r) => r.end_round === e) ? "" : "pending"}">${state.reviews.some((r) => r.end_round === e) ? "Completed · effective from round " + (e + 1) : "Waiting for all matches to be approved"}</span></p>`).join("")}<p><small>Rounds 16–18 do not produce a handicap change.</small></p></section>
 
- <details class="card"><summary>Recent activity</summary>${state.audit.map((a) => `<p><strong>${h(a.action.replaceAll("_", " "))}</strong> · ${h(new Date(a.created_at).toLocaleString("en-GB"))}<br><small><strong>${h(auditActorName(a.actor))}</strong> ${h(JSON.stringify(a.details))}</small></p>`).join("") || "<p>No activity recorded.</p>"}</details>`
+ <details class="card"><summary>Recent activity</summary>${state.audit.map((a) => `<p><strong>${h(a.action.replaceAll("_", " "))}</strong> · ${h(new Date(a.created_at).toLocaleString("en-GB"))}<br><small><strong>${h(auditActorName(a.actor))}</strong> ${h(activityDetails(a))}</small></p>`).join("") || "<p>No activity recorded.</p>"}</details>`
   );
 }
 function render() {
@@ -560,9 +663,16 @@ main.addEventListener("input", (e) => {
     if(typeof start==='number' && typeof input.setSelectionRange==='function')input.setSelectionRange(start,end);
     return;
   }
+  if (e.target.closest('form[data-action="manage-player"]') && e.target.matches("select")) return;
   if (e.target.closest("form")) dirty = true;
 });
 main.addEventListener("change", (e) => {
+  const management = e.target.closest('form[data-action="manage-player"]');
+  if (management && e.target.matches("select")) {
+    if (["change","destination"].includes(e.target.name)) dirty = true;
+    updatePlayerForm(management, e.target.name);
+    return;
+  }
   if(e.target.id === "admin-status-filter") { adminMatchStatus=e.target.value; render(); return; }
   if (e.target.id === "captain-login-team") {
     captainLoginTeam = e.target.value;
@@ -574,14 +684,10 @@ main.addEventListener("change", (e) => {
       captainUsername(e.target.value) || "Choose a team";
   }
   if (e.target.id === "registration-player") {
-    const p = state.players.find((p) => p.id === e.target.value),
-      f = e.target.form;
-    if (p) {
-      f.elements.name.value = p.name;
-      f.elements.team.value = p.team_id;
-      f.elements.active.checked = p.active;
-      f.elements.new.checked = p.is_new;
-    }
+    const p = state.players.find(row => row.id === e.target.value);
+    const registration = e.target.closest("form");
+    registration.querySelector('[name="name"]').value = p?.name || "";
+    registration.querySelector('[name="new"]').checked = !!p?.is_new;
   }
   if (e.target.id === "team-filter") {
     filterTeam = e.target.value;
@@ -810,15 +916,21 @@ main.addEventListener("submit", async (e) => {
           p_new: data.has("new"),
         });
         break;
-      case "registration":
+      case "manage-player":
+        successMessage = await savePlayerChange(data);
+        break;
+      case "registration": {
+        const player = state.players.find(p => p.id === get("player"));
+        if (!player) throw new Error("Choose a registered player.");
         await rpc("update_registration", {
           p_player: get("player"),
           p_name: get("name"),
-          p_team: get("team"),
-          p_active: data.has("active"),
+          p_team: player.team_id,
+          p_active: player.active,
           p_new: data.has("new"),
         });
         break;
+      }
       case "cancel-substitution":
         await rpc("cancel_substitution", {
           ...base,
@@ -894,7 +1006,7 @@ async function exportData(kind) {
     const cell = (v) => '"' + String(v ?? "").replaceAll('"', '""') + '"';
     text = [
       ["Player", "Team", "Starting handicap", "Current handicap", "New player"],
-      ...state.players.map((p) => [
+      ...state.players.filter(p => p.active).map((p) => [
         p.name,
         teamName(p.team_id),
         p.initial_hcp,
