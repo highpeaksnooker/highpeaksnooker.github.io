@@ -1,0 +1,388 @@
+/* One standings table and one fixture list for all screen sizes. */
+main:has(.league-home) {
+  max-width: 1356px;
+  padding-top: 30px;
+}
+.league-home {
+  --frame: 1px solid #d8e2dc;
+  --rule: 1px solid #e1e9e4;
+  color: #103931;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 31%;
+  grid-template-rows: auto 1fr;
+  gap: 24px 28px;
+  align-items: start;
+}
+.league-home.table-only { display: block; }
+.league-home section {
+  background: #fff;
+  border: var(--frame);
+  border-radius: 15px;
+  min-width: 0;
+  overflow: hidden;
+}
+.league-home h1, .league-home h2 {
+  font: 500 26px/1.1 var(--league-serif);
+  margin: 0;
+  letter-spacing: -1px;
+}
+.league-home a { text-decoration: none; color: inherit; }
+.league-home a:hover { text-decoration: underline; }
+.league-home :focus-visible { outline-offset: -3px; }
+
+.standings-card { grid-column: 1; grid-row: 1 / 3; }
+.standings-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-height: 82px;
+  padding: 10px 26px;
+}
+.standings-heading h1 { font-size: 32px; }
+.standings-heading [role="group"] {
+  display: flex;
+  background: #ecf0ec;
+  padding: 3px;
+  gap: 1px;
+  border-radius: 10px;
+}
+.standings-heading button {
+  border: 0;
+  border-radius: 7px;
+  padding: 10px 17px;
+  background: transparent;
+  color: #405f55;
+  font: 600 15px/1.4 var(--league-sans);
+}
+.standings-heading [aria-pressed="true"] {
+  background: #004c3e;
+  color: white;
+  font-weight: 700;
+}
+.standings-heading [aria-pressed="true"]:focus-visible { outline-color: white; }
+
+.league-table {
+  line-height: 1.2;
+  text-align: center;
+  font-size: clamp(14px, 1.3vw, 17px);
+  table-layout: fixed;
+  border-top: var(--rule);
+}
+.league-table th, .league-table td {
+  border-bottom: var(--rule);
+  padding: 0;
+  text-align: center;
+}
+.league-table th {
+  height: 40px;
+  text-transform: uppercase;
+  font-size: clamp(11px, .96vw, 13px);
+  letter-spacing: .055em;
+  background: #f1f5f1;
+  color: #4e655e;
+  font-weight: 700;
+}
+.league-table th:first-child { width: 7.5%; }
+.league-table th:nth-child(2) { width: 18%; text-align: left; }
+.league-table th:nth-child(3) { width: 6%; }
+.league-table th:last-child { width: 4%; }
+.league-table .team-row { position: relative; cursor: pointer; }
+.league-table .team-row td { height: 50px; }
+.league-table .rank { color: #536e65; font-weight: 600; }
+.league-table .team-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  max-width: 100%;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: -.015em;
+  color: inherit;
+  text-align: left;
+  white-space: normal;
+  box-shadow: none;
+}
+.team-toggle > span:first-child { overflow-wrap: anywhere; }
+/* Make the whole row tappable while retaining a native button for the keyboard. */
+.team-toggle::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+.league-table .team-toggle:focus-visible { outline: none; }
+.team-toggle:focus-visible::after { outline: 3px solid #94651a; outline-offset: -3px; }
+.league-table .team-arrow { color: #58766c; }
+.team-arrow svg { vertical-align: middle; }
+.team-row:has([aria-expanded="true"]) .team-arrow svg { transform: rotate(90deg); }
+.league-table th:nth-last-child(2), .league-table .points {
+  background: #edf5ef;
+  color: #063b32;
+  font-weight: 800;
+}
+.league-table .points { font-size: 1.22em; }
+.league-table .team-row.is-first { background: #fef7e7; }
+.league-table .is-first .rank {
+  color: #825309;
+  font-weight: 800;
+  box-shadow: inset 4px 0 #bf8a26;
+}
+.league-table .is-first .points { background: #f7ebc9; }
+.league-table .team-row:hover { background: #eff5ee; }
+.league-table .team-stats td {
+  background: #f1f6f2;
+  white-space: normal;
+  font-size: 14px;
+  font-weight: 500;
+}
+.team-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  justify-content: center;
+}
+.team-links a {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  font-weight: 700;
+  color: #00513f;
+}
+.team-splits { display: none; }
+.prize-key {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  min-height: 47px;
+  padding-inline: 24px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+.travellers-marker {
+  font-family: var(--league-sans);
+  line-height: 1;
+  color: #815306;
+  border-color: #bd8217;
+}
+.season-notes { margin-top: 28px; }
+.season-notes .card h2 { font-family: var(--league-serif); }
+.season-notes .card p { color: var(--muted); }
+
+.fixture-banner, .season-leaders { grid-column: 2; }
+.league-home .compact-only, .league-home .fixture-pause { display: none; }
+.fixture-banner .fixture-label {
+  display: block;
+  padding: 22px 25px;
+  background: #063f34;
+  color: white;
+  text-decoration: none;
+}
+.fixture-label time {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px;
+  font-size: clamp(12px, 1.1vw, 15px);
+  font-weight: 500;
+  margin-top: 7px;
+  color: #e9f3ee;
+}
+.fixture-label b { color: #f7d698; }
+.fixture-track a {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 12% minmax(0, 1fr);
+  text-align: center;
+  min-height: 54px;
+  border-bottom: var(--rule);
+  font-size: clamp(14px, 1.2vw, 16px);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.fixture-track a:hover { background: #eff6f1; }
+.fixture-track span:first-child { text-align: right; }
+.fixture-track span:last-child { text-align: left; }
+.fixture-track i { font-style: normal; font-weight: 500; color: var(--muted); }
+.fixture-banner .all-fixtures {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  min-height: 53px;
+  padding-inline: 24px;
+  color: #00513f;
+}
+.all-fixtures span { font-size: 23px; }
+.season-leaders { padding: 19px 24px 12px; }
+.season-leaders h2 { margin-bottom: 8px; }
+.season-leaders > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 74px;
+  font-weight: 700;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.season-leaders > div + div { border-top: var(--rule); }
+.season-leaders span > a:first-child {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+.season-leaders strong { font-size: 22px; white-space: nowrap; }
+.season-leaders .season-high-break {
+  color: #865608;
+  background: #fff3cd;
+  padding: 3px 12px;
+  border-radius: 8px;
+}
+
+@media (min-width: 1000px) and (max-width: 1179px) {
+  .league-home { column-gap: 16px; }
+  .fixture-banner .fixture-label, .season-leaders { padding-inline: 16px; }
+  .league-table th { letter-spacing: .025em; }
+}
+@media (max-width: 999px) {
+  main:has(.league-home) { padding-top: 0; }
+  .league-home { display: flex; flex-direction: column; gap: 0; align-items: stretch; }
+  .league-home section { border-radius: 0; }
+  .league-home .wide-only { display: none; }
+  .league-home .compact-only { display: block; }
+  .league-home .fixture-banner {
+    display: flex;
+    align-items: center;
+    background: #e9f1eb;
+    min-height: 55px;
+    padding: 0 8px 0 16px;
+    border-width: 0 0 1px;
+  }
+  .fixture-banner .fixture-label {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    position: relative;
+    background: transparent;
+    color: inherit;
+    padding: 0 14px 0 0;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+  .fixture-label::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    height: 32px;
+    border-right: 1px solid #c6d9cf;
+  }
+  .fixture-label > .compact-only {
+    font-size: 10px;
+    color: #6e5223;
+    letter-spacing: 1.4px;
+    line-height: 1.25;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+  .fixture-label time {
+    color: inherit;
+    font-size: 12.6px;
+    line-height: 1.25;
+    font-weight: 700;
+    margin-top: 0;
+  }
+  .fixture-track {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .fixture-track::-webkit-scrollbar { display: none; }
+  .fixture-track a {
+    scroll-snap-align: start;
+    flex: 0 0 100%;
+    min-height: 48px;
+    border: none;
+    font-size: 14.5px;
+    letter-spacing: -.02em;
+    line-height: 1.3;
+    padding: 3px;
+  }
+  .league-home .fixture-pause {
+    background: transparent;
+    color: #29544b;
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    border: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+  .fixture-pause svg { border: 1px solid #adc5b8; border-radius: 50%; }
+  .fixture-pause[aria-pressed="true"] .pause, .fixture-pause[aria-pressed="false"] .play { display: none; }
+  .league-home .standings-card { border-top: none; }
+  .standings-heading { min-height: 76px; padding-inline: 16px; }
+  .standings-heading h1 { font-size: 25.5px; }
+  .standings-heading button { font-size: 12px; padding: 9px 10px; min-height: 36px; }
+  .league-table .team-row td { height: 49px; }
+  .league-table th { height: 34px; }
+  .prize-key { font-size: 12px; min-height: 34px; padding-inline: 16px; }
+  .league-home .season-leaders { margin-top: 20px; border-radius: 15px; }
+  .season-notes { margin-top: 20px; }
+}
+@media (max-width: 700px) {
+  .league-table { font-size: 15px; }
+  .league-table .split { display: none; }
+  .league-table th { font-size: 11px; }
+  .league-table th:first-child { width: 12%; }
+  .league-table th:nth-child(2) { width: 34%; }
+  .league-table th:nth-child(3) { width: 12%; }
+  .league-table th:nth-child(8) { width: 19%; }
+  .league-table th:nth-child(9) { width: 15%; }
+  .league-table th:last-child { width: 8%; }
+  .league-table .rank { font-size: 14px; }
+  .league-home .travellers-marker { width: 17px; height: 17px; flex-basis: 17px; font-size: 11px; }
+  .team-splits {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr;
+    gap: 8px;
+    text-align: center;
+    padding: 14px 20px 4px;
+  }
+  .team-splits span { text-align: left; }
+  .team-links { font-size: 13px; }
+}
+@media (max-width: 600px) {
+  main:has(.league-home) { padding-inline: 0; }
+  .league-home .standings-card { border: 0; }
+  .league-home .season-leaders, .season-notes, main:has(.league-home) > .notice { margin-inline: 12px; }
+}
+@media (max-width: 359px) {
+  .fixture-track a, .league-table { font-size: 13px; }
+  .fixture-banner .fixture-label { padding-right: 8px; }
+  .standings-heading { padding-inline: 10px; }
+  .standings-heading h1 { font-size: 22px; }
+  .standings-heading button { padding-inline: 7px; }
+  .league-table th { font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .league-home .fixture-pause { display: none; }
+}
+@media print {
+  .league-home { display: block; }
+  .league-home .fixture-banner, .team-stats, .team-arrow { display: none; }
+  .league-table .split { display: table-cell; }
+}

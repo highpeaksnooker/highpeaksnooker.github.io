@@ -53,7 +53,7 @@ export function drawResultCard(canvas, data, crest) {
 }
 let crestPromise;
 function loadCrest() {
-  return crestPromise ||= new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src='/logo.PNG';});
+  return crestPromise ||= new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src='/assets/icons/icon-192.png';});
 }
 export async function showResultCard(data, trigger) {
   const canvas=document.createElement('canvas');

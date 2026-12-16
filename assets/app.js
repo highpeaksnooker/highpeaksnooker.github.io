@@ -2,7 +2,7 @@ import {handicapReviewTable} from "./handicap-reviews.js?v=20261209";
 import { seasonClosePanel, handleSeasonAction } from "./season-admin.js?v=20261119";
 import { travellersPrize } from "./travellers.js?v=forfeits-20261204";
 import { upcomingFixtures, seasonHighestBreak, resultCardData } from "./league-features.js?v=forfeits-20261204";
-import { showResultCard } from "./result-card.js?v=20261116";
+import { showResultCard } from "./result-card.js?v=league-20261215";
 import { scorecardLocked, liveScoreMatches, amendmentChanges, agreedBreaks } from "./scorecards.js?v=break-agreement-20261116";
 import { nextCaptainFixture } from "./captain-fixture.js";
 import { breakTableRows, rankMerit } from "./break-table.js?v=breaks-handicaps-20261209";
@@ -105,35 +105,160 @@ function status(m) {
 function currentTravellersPrize() {
   return travellersPrize(state.matches, {seasonId:state.season.id, startingHolder:state.season.travellers_start || undefined, teamCount:state.teams.length, lastRound:state.season.last_round});
 }
-function leagueTable(rows) {
-  rows = rankStandings(rows, state.matches, tableMode === "provisional");
-  const prizeHolder = currentTravellersPrize()?.holder;
-  const splits = homeAwayTotals(state.matches, tableMode === "provisional");
-  const columns = [["Pos", "Position"], ["Team", "Team"], ["P", "Matches played"], ["Home", "Matches played at home"], ["Away", "Matches played away"], ["FrW (H)", "Frames won at home"], ["FrW (A)", "Frames won away"], ["Bonus", "Total bonus points"], ["Pts", "Total points"]];
-  return `<div class="table-scroll"><table class="league-table"><caption class="screen-reader">${tableMode === "official" ? "Official" : "Provisional"} league table</caption><thead><tr>${columns.map(([label, description]) => `<th scope="col" title="${description}" aria-label="${description}">${label}</th>`).join("")}</tr></thead><tbody>${rows.map(r => {
-    const split = splits.get(r.id) || { home: 0, away: 0, framesHome: 0, framesAway: 0, bonus: 0 };
-    return `<tr><td class="rank">${r.position}</td><td class="team-name"><span class="team-prize-label"><a href="merit.html?team=${encodeURIComponent(r.id)}">${h(r.name)}</a>${r.id === prizeHolder ? '<span class="travellers-marker" role="img" aria-label="Travellers Prize holders" title="Travellers Prize holders">T</span>' : ""}</span></td>${[r.played, split.home, split.away, split.framesHome, split.framesAway, split.bonus].map(n => `<td>${n}</td>`).join("")}<td class="points"${r.adjustment ? ` title="Includes ${h(r.adjustment)} adjustment points"` : ""}>${r.points}</td></tr>`;
-  }).join("")}</tbody></table></div>`;
+const openTeams = new Set();
+
+function leagueTable(rows, holder) {
+  const provisional = tableMode === "provisional";
+  const ranked = rankStandings(rows, state.matches, provisional);
+  const splits = homeAwayTotals(state.matches, provisional);
+  const headers = [
+    ["Pos", "Position"], ["Team", "Team"], ["P", "Matches played"],
+    ["Home", "Matches played at home"], ["Away", "Matches played away"],
+    ["FrW (H)", "Frames won at home"], ["FrW (A)", "Frames won away"],
+    ["Bonus", "Total bonus points"], ["Pts", "Total points"]
+  ];
+  const summary = ranked.map((team, i) => {
+    const split = splits.get(team.id) || {home: 0, away: 0, framesHome: 0, framesAway: 0, bonus: 0};
+    const id = encodeURIComponent(team.id);
+    const expanded = openTeams.has(team.id);
+    const adjustment = team.adjustment ? `Includes ${h(team.adjustment)} adjustment points` : "";
+    return `<tr class="team-row${team.position === 1 ? " is-first" : ""}">
+      <td class="rank">${team.position}</td>
+      <td class="team-name">
+        <button class="team-toggle" type="button" data-team-stats="${h(team.id)}" aria-expanded="${expanded}" aria-controls="team-stats-${i}">
+          <span>${h(team.name)}</span>${team.id === holder ? '<span class="travellers-marker" role="img" aria-label="Travellers Prize holders" title="Travellers Prize holders">T</span>' : ""}
+        </button>
+      </td>
+      <td>${team.played}</td>
+      <td class="split">${split.home}</td><td class="split">${split.away}</td>
+      <td class="split">${split.framesHome}</td><td class="split">${split.framesAway}</td>
+      <td>${split.bonus}</td>
+      <td class="points"${adjustment ? ` title="${adjustment}"` : ""}>${team.points}</td>
+      <td class="team-arrow" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></td>
+    </tr>
+    <tr class="team-stats" id="team-stats-${i}" ${expanded ? "" : "hidden"}>
+      <td colspan="10">
+        <div class="team-splits">
+          <span></span><b>Home</b><b>Away</b>
+          <span>Matches played</span><strong>${split.home}</strong><strong>${split.away}</strong>
+          <span>Frames won</span><strong>${split.framesHome}</strong><strong>${split.framesAway}</strong>
+        </div>
+        ${adjustment ? `<p>${adjustment}</p>` : ""}
+        <div class="team-links">
+          <a href="merit.html?team=${id}">Players &amp; merit</a>
+          <a href="fixtures.html?team=${id}">Fixtures</a>
+          <a href="results.html?team=${id}">Results</a>
+        </div>
+      </td>
+    </tr>`;
+  }).join("");
+  return `<table class="league-table">
+    <caption class="screen-reader">${provisional ? "Provisional" : "Official"} league table</caption>
+    <thead><tr>${headers.map(([label, description], i) =>
+      `<th scope="col" class="${i >= 3 && i <= 6 ? "split" : ""}" title="${description}" aria-label="${description}">${label}</th>`
+    ).join("")}<th aria-hidden="true"></th></tr></thead>
+    <tbody>${summary}</tbody>
+  </table>`;
 }
+
 function fixtureBanner() {
   const matches = upcomingFixtures(state.matches);
   if (!matches.length) return "";
-  const items = hidden => matches.map(match => `<a href="fixtures.html?round=${match.round}&amp;team=${encodeURIComponent(match.home_id)}" ${hidden ? 'tabindex="-1"' : ''}>${h(teamName(match.home_id))} <span>v</span> ${h(teamName(match.away_id))}</a>`).join("");
-  return `<section class="fixture-banner ${matches.length === 1 ? "is-single" : ""}" aria-label="Next fixtures" ${tickerPaused ? "data-paused" : ""}><div class="fixture-label"><strong>Next fixtures</strong><time datetime="${matches[0].date}">${date(matches[0].date)}</time></div><div class="fixture-window"><div class="fixture-track"><div class="fixture-set">${items(false)}</div><div class="fixture-set" aria-hidden="true">${items(true)}</div></div></div><button type="button" class="fixture-pause" data-ticker-pause aria-pressed="${tickerPaused}" aria-label="${tickerPaused ? "Resume" : "Pause"} fixture announcements">${tickerPaused ? "Play" : "Pause"}</button></section>`;
+  const first = matches[0];
+  const sameRound = matches.every(m => m.round === first.round);
+  const when = new Date(first.date + "T12:00:00");
+  const label = weekday => when.toLocaleDateString("en-GB", {
+    weekday, day: "numeric", month: weekday === "short" ? "short" : "long"
+  });
+  return `<section class="fixture-banner" aria-label="Next fixtures">
+    <a href="fixtures.html" class="fixture-label">
+      <h2 class="wide-only">Next fixtures</h2><span class="compact-only">Next up</span>
+      <time datetime="${h(first.date)}">
+        <span class="wide-only">${label("long")}</span><span class="compact-only">${label("short")}</span>
+        ${sameRound ? `<b class="wide-only">Round ${h(first.round)}</b>` : ""}
+      </time>
+    </a>
+    <div class="fixture-track">${matches.map(m => `<a href="fixtures.html?round=${encodeURIComponent(m.round)}&amp;team=${encodeURIComponent(m.home_id)}">
+      <span>${h(teamName(m.home_id))}</span> <i>v</i> <span>${h(teamName(m.away_id))}</span>
+    </a>`).join("")}</div>
+    ${matches.length > 1 ? `<button type="button" class="fixture-pause" data-ticker-pause aria-pressed="${tickerPaused}" aria-label="${tickerPaused ? "Resume" : "Pause"} fixture announcements">
+      <svg aria-hidden="true" width="30" height="30" viewBox="0 0 30 30" fill="currentColor"><path class="pause" d="M10 9h3v12h-3zm7 0h3v12h-3z"/><path class="play" d="m11 8 11 7-11 7z"/></svg>
+    </button>` : ""}
+    <a class="all-fixtures wide-only" href="fixtures.html">All fixtures <span aria-hidden="true">→</span></a>
+  </section>`;
 }
+
+// A single list for both layouts. On phones the list also works by swiping
+// or tabbing, including when the user has turned off animation.
+if (page === "index.html") {
+  setInterval(() => {
+    const track = main.querySelector(".fixture-track");
+    if (!track || tickerPaused || document.hidden || track.children.length < 2 ||
+        !window.matchMedia("(max-width: 999px) and (prefers-reduced-motion: no-preference)").matches ||
+        track.matches(":focus-within, :active") ||
+        (window.matchMedia("(hover: hover)").matches && track.matches(":hover"))) return;
+    const width = track.clientWidth;
+    if (!width) return;
+    const next = (Math.round(track.scrollLeft / width) + 1) % track.children.length;
+    track.scrollTo({left: next * width, behavior: "smooth"});
+  }, 5500);
+}
+
+function seasonLeaders() {
+  const merit = rankMerit(state.merit);
+  const winners = merit.filter(player => player.position === 1 && player.won > 0);
+  const best = Math.max(0, ...merit.map(player => player.high));
+  const breakers = merit.filter(player => best >= 25 && player.high === best);
+  if (!winners.length && !breakers.length) return "";
+  const names = list => list.map(player => playerLink(player.id)).join(", ");
+  return `<section class="season-leaders">
+    <h2>Season leaders</h2>
+    ${winners.length ? `<div><span><a href="merit.html">Individual merit</a>${names(winners)}</span>
+      <strong>${winners[0].won} ${winners[0].won === 1 ? "win" : "wins"}</strong></div>` : ""}
+    ${breakers.length ? `<div><span><a href="breaks.html">Highest break</a>${names(breakers)}</span>
+      <strong class="season-high-break">${best}</strong></div>` : ""}
+  </section>`;
+}
+
 function travellersCard() {
   const prize = currentTravellersPrize();
   if (!prize) return "";
   const trophy = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7 3h10v5a5 5 0 0 1-10 0V3ZM7 5H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4M12 13v5m-4 3h8m-7-3h6v3H9z"/></svg>';
-  return `<section class="card travellers-card"><div class="eyebrow">${trophy}Travellers Prize</div><h2 class="section-gap">${h(teamName(prize.holder))}</h2><p class="muted">${prize.seasonComplete ? "Season winners" : "Current holders"} · ${h(state.season.name)}</p>${prize.blocked ? '<p class="muted">Awaiting confirmation of the prize journey.</p>' : ""}<details><summary>Prize journey</summary><ol class="travellers-journey">${prize.journey.map(step => `<li><strong>${h(teamName(step.holder))}</strong><small>${step.starting ? "Started the season as the previous holders" : `Round ${step.round} · ${date(step.date)}<br>${h(step.score)} against ${h(teamName(step.previous))}`}</small></li>`).join("")}</ol>${prize.nextFixture ? `<p class="travellers-next"><a href="fixtures.html?team=${encodeURIComponent(prize.holder)}&amp;round=${prize.nextFixture.round}">Next defence: ${h(teamName(prize.nextFixture.home_id))} v ${h(teamName(prize.nextFixture.away_id))} · ${date(prize.nextFixture.date)}</a></p>` : ""}</details></section>`;
+  return `<section id="travellers" class="card travellers-card"><div class="eyebrow">${trophy}Travellers Prize</div><h2 class="section-gap">${h(teamName(prize.holder))}</h2><p class="muted">${prize.seasonComplete ? "Season winners" : "Current holders"} · ${h(state.season.name)}</p>${prize.blocked ? '<p class="muted">Awaiting confirmation of the prize journey.</p>' : ""}<details id="prize-journey"><summary>Prize journey</summary><ol class="travellers-journey">${prize.journey.map(step => `<li><strong>${h(teamName(step.holder))}</strong><small>${step.starting ? "Started the season as the previous holders" : `Round ${step.round} · ${date(step.date)}<br>${h(step.score)} against ${h(teamName(step.previous))}`}</small></li>`).join("")}</ol>${prize.nextFixture ? `<p class="travellers-next"><a href="fixtures.html?team=${encodeURIComponent(prize.holder)}&amp;round=${prize.nextFixture.round}">Next defence: ${h(teamName(prize.nextFixture.home_id))} v ${h(teamName(prize.nextFixture.away_id))} · ${date(prize.nextFixture.date)}</a></p>` : ""}</details></section>`;
 }
 function renderHome() {
-  return (
-    fixtureBanner() +
-    ` <section class="card standings-card"><div class="toolbar"><h2 style="margin:0;margin-right:auto">League standings</h2><button type="button" data-view="official" ${tableMode === "official" ? "disabled" : ""}>Official</button><button type="button" class="secondary" data-view="provisional" ${tableMode === "provisional" ? "disabled" : ""}>Provisional</button></div>${leagueTable(state[tableMode])}<p class="muted"><small>Points → bonus points → frames won → head-to-head league points across completed home and away meetings. Teams still level share a position.</small></p></section>
- <div class="two-col">${travellersCard()}<section class="card"><div class="eyebrow">Season guide</div><h2 class="section-gap">Three handicap reviews.</h2><p class="muted">Reviews follow rounds 5, 10 and 15. A win difference of +2 or more reduces a handicap by 7; −2 or below increases it by 7.</p><a href="merit.html">Players, handicaps & merit →</a></section></div>`
-  );
+  const holder = currentTravellersPrize()?.holder;
+  const fixtures = fixtureBanner();
+  const leaders = seasonLeaders();
+  return `<div class="league-home${!fixtures && !leaders ? " table-only" : ""}">
+    ${fixtures}
+    <section class="standings-card">
+      <div class="standings-heading">
+        <h1>League table</h1>
+        <div role="group" aria-label="Standings">
+          <button type="button" data-view="official" aria-pressed="${tableMode === "official"}">Official</button>
+          <button type="button" data-view="provisional" aria-pressed="${tableMode === "provisional"}">Provisional</button>
+        </div>
+      </div>
+      ${leagueTable(state[tableMode], holder)}
+      ${holder ? '<a class="prize-key" href="#travellers"><span class="travellers-marker" aria-hidden="true">T</span> Travellers’ Prize holder</a>' : ""}
+    </section>
+    ${leaders}
+  </div>
+  <div class="two-col season-notes">
+    ${travellersCard()}
+    <section class="card">
+      <div class="eyebrow">Season guide</div>
+      <h2 class="section-gap">How the table works</h2>
+      <p>Teams are ranked by points, then bonus points and frames won. If they’re still level, points from their home and away meetings decide the order. Teams still level share a position.</p>
+      <details id="season-handicaps"><summary>Handicap reviews</summary>
+        <p>Reviews follow rounds 5, 10 and 15. A win difference of +2 or more reduces a handicap by 7. A difference of −2 or below increases it by 7.</p>
+        <a href="handicaps.html">Handicap history →</a>
+      </details>
+    </section>
+  </div>`;
 }
+
 function filters() {
   return `<div class="toolbar"><label>Team<select id="team-filter">${teamOptions(filterTeam, "All teams")}</select></label><label>Round<select id="round-filter"><option value="">All rounds</option>${Array.from({ length: 18 }, (_, i) => `<option value="${i + 1}" ${String(i + 1) === filterRound ? "selected" : ""}>Round ${i + 1}</option>`).join("")}</select></label><button type="button" class="secondary" data-refresh>Refresh</button></div>`;
 }
@@ -144,18 +269,113 @@ function filtered(matches) {
       (!filterRound || String(m.round) === filterRound),
   );
 }
+// Only the detail view is visible while a public card is open. Preserve the
+// previous row and scroll position for both the on-page and browser Back buttons.
+if (page === "results.html" || page === "fixtures.html") {
+  let listScroll = 0;
+  function selectCard(card, open) {
+    if (open) listScroll = window.scrollY;
+    card.open = open;
+    card.querySelector("summary").focus({ preventScroll: true });
+    window.scrollTo(0, open ? 0 : listScroll);
+  }
+  main.addEventListener("click", event => {
+    const summary = event.target.closest(".public-match > summary");
+    if (!summary) return;
+    event.preventDefault();
+    const card = summary.parentElement;
+    if (card.open && window.history?.state?.publicMatch === card.id) {
+      window.history.back();
+      return;
+    }
+    if (!card.open) window.history?.pushState({publicMatch: card.id}, "");
+    selectCard(card, !card.open);
+  });
+  window.addEventListener("popstate", event => {
+    const card = event.state?.publicMatch && document.getElementById(event.state.publicMatch);
+    const current = main.querySelector(".public-match[open]");
+    if (current) selectCard(current, false);
+    if (card?.classList.contains("public-match")) selectCard(card, true);
+  });
+}
+
+function scoreLine(match, totals) {
+  return `<div class="live-scoreline">
+    <span>${h(teamName(match.home_id))}</span>
+    ${totals
+      ? `<strong class="score" aria-label="Match score ${totals.home} to ${totals.away}">${totals.home}<i>–</i>${totals.away}</strong>`
+      : '<i>v</i>'}
+    <span>${h(teamName(match.away_id))}</span>
+  </div>`;
+}
+
+// A frame only contributes scores, winners or breaks after acceptance. Historical
+// frame identities take precedence, including null slots for a missing player.
+function publicPairings(match, live = false) {
+  const home = match.lineups.find(lineup => lineup.team_id === match.home_id);
+  const away = match.lineups.find(lineup => lineup.team_id === match.away_id);
+  // Older approved imports can have frame records without stored line-ups.
+  // Until approval, require both teams before disclosing any pairing.
+  const paired = Boolean(home && away);
+  if (match.awarded_to || (!paired && (live || match.status !== "approved"))) return "";
+  const rows = Array.from({length: 5}, (_, index) => {
+    const slot = index + 1;
+    const frame = match.frames.find(f => f.slot === slot && f.accepted);
+    if (!paired && !frame) return "";
+    const winner = frame?.winner;
+    const player = (side, lineup) => {
+      const id = frame ? frame[side + "_player"] : lineup.player_ids[index];
+      const won = winner === side;
+      const breaks = live ? agreedBreaks(frame, side) : (!frame || frame.is_walkover ? [] : frame[side + "_breaks"] || []);
+      const label = breaks.length ? `<small class="live-breaks">${breaks.length === 1 ? "Break" : "Breaks"}: ${h(breaks.join(", "))}</small>` : "";
+      return `<span class="live-player${side === "away" ? " live-away" : ""}${won ? " live-frame-winner" : ""}">${playerLink(id)}${won ? '<span class="screen-reader"> (winner)</span>' : ""}${label}</span>`;
+    };
+    const score = !frame ? "—" : frame.is_walkover ? "Awarded frame"
+      : `<span>${h(frame.home_points)}</span><i>–</i><span>${h(frame.away_points)}</span>`;
+    return `<div class="live-frame">
+      <span class="live-slot" aria-label="Frame ${slot}">${slot}</span>
+      ${player("home", home)}
+      <span class="live-frame-score${frame?.is_walkover ? " awarded" : ""}" aria-label="${!frame ? "Frame not yet agreed" : frame.is_walkover ? "Awarded frame" : `Agreed score ${h(frame.home_points)} to ${h(frame.away_points)}`}">${score}</span>
+      ${player("away", away)}
+    </div>`;
+  });
+  return rows.some(Boolean) ? `<div class="live-pairings">${rows.join("")}</div>` : "";
+}
+
 function publicCard(m) {
   const totals = frameTotals(m);
-  return `<details class="match" id="match-${m.id}"><summary class="match-head"><div><strong>${h(teamName(m.home_id))} <span class="muted">v</span> ${h(teamName(m.away_id))}</strong><div class="match-meta">Round ${m.round} · ${date(m.date)}</div></div><div class="row">${status(m)}<span class="score">${totals.home}–${totals.away}</span></div></summary><div class="match-body">
- ${m.awarded_to ? `<p>Match awarded to ${h(teamName(m.awarded_to))}. League points: ${totals.points.join("–")}. No individual merit results.</p>` : `<p class="muted">Frames won shown above. League points ${totals.complete && m.frames.length === 5 && m.frames.every(f=>f.is_walkover) && (totals.home === 5 || totals.away === 5) ? "including 2 forfeit bonus points" : totals.complete ? "including win bonus" : "so far"}: <strong>${totals.points.join("–")}</strong>.</p>`}
- ${m.status === "approved" ? `<div class="result-share"><button class="secondary" type="button" data-share-result="${h(m.id)}">Share result</button></div>` : ""}${lineupsPublic(m)}${m.frames
-   .filter((f) => f.accepted)
-   .map(
-     (f) =>
-       `<div class="frame"><div class="frame-title"><span>Frame ${f.slot}: ${playerLink(f.home_player)} v ${playerLink(f.away_player)}</span><strong>${f.is_walkover ? "Awarded frame" : f.home_points+"–"+f.away_points}</strong></div><small>Winner: ${h(playerName(f.winner === "home" ? f.home_player : f.away_player))}${f.is_walkover ? " · Counts for merit and handicap appearances" : ""}${f.home_breaks.length ? " · Home breaks: " + h(f.home_breaks.join(", ")) : ""}${f.away_breaks.length ? " · Away breaks: " + h(f.away_breaks.join(", ")) : ""}</small></div>`,
-   )
-   .join("")}
- ${!m.frames.some((f) => f.accepted) && !m.awarded_to ? '<p class="muted">No mutually approved frames yet.</p>' : ""}</div></details>`;
+  const id = h(m.id);
+  const when = `Round ${m.round} · ${date(m.date)}`;
+  const scheduled = m.status === "scheduled" && !m.awarded_to && m.lineups.length !== 2;
+  const pairs = publicPairings(m);
+  const forfeits = m.frames.filter(f => f.accepted && f.is_walkover);
+  const wholeForfeit = forfeits.length === 5 && (totals.home === 5 || totals.away === 5);
+  const award = m.awarded_to
+    ? `Match awarded to ${h(teamName(m.awarded_to))}. No individual merit results.`
+    : wholeForfeit ? "Includes 2 forfeit bonus points. Each nominated win counts for merit and handicap appearances."
+    : forfeits.length ? "Awarded frame · Counts for merit and handicap appearances" : "";
+  const back = page === "results.html" ? "Results" : "Fixtures";
+  const check = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>';
+  return `<details class="match public-match" id="match-${id}" ${window.history?.state?.publicMatch === "match-" + m.id ? "open" : ""}>
+    <summary class="public-summary">
+      <span class="match-meta">${when}</span>
+      <span class="summary-teams"><span>${h(teamName(m.home_id))}</span> <i>v</i> <span>${h(teamName(m.away_id))}</span></span>
+      ${status(m)}
+      ${scheduled ? "" : `<span class="score">${totals.home}–${totals.away}</span>`}
+      <span class="public-back"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24"><path d="M20 12H4m6-6-6 6 6 6"/></svg>${back}</span>
+    </summary>
+    <div class="public-totals">
+      <div class="public-status">${m.status === "approved" ? check : ""}${status(m)}</div>
+      ${scoreLine(m, scheduled ? null : totals)}
+      ${scheduled ? "" : `<div class="public-points">League points${totals.complete ? "" : " so far"} <strong>${totals.points.join(" – ")}</strong></div>`}
+    </div>
+    ${!scheduled ? `<div class="public-heading"><h2>Scorecard</h2>
+      ${m.status === "approved" ? `<button class="secondary" type="button" data-share-result="${id}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path d="M5 11v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9M12 15V3m-5 5 5-5 5 5"/></svg>Share result</button>` : ""}
+    </div>` : ""}
+    ${pairs}
+    ${award ? `<p class="public-note">${award}</p>` : !pairs ? '<p class="public-note">Pairings appear when both captains submit their teams.</p>' : ""}
+    ${m.lineups.length === 2 ? `<details class="public-lineups" id="lineups-${id}"><summary>Line-ups &amp; handicaps</summary>${lineupsPublic(m)}</details>` : ""}
+  </details>`;
 }
 function playerLink(id) {
   return id ? `<a href="player.html?player=${encodeURIComponent(id)}">${h(playerName(id))}</a>` : "No player";
@@ -199,19 +419,15 @@ function renderLiveScores() {
   const matches = liveScoreMatches(filtered(state.matches));
   return `<div class="live-heading"><h1>Live Scores</h1><span class="badge live">Auto-updating · agreed frames only</span></div>${filters()}${matches.length ? matches.map(liveScoreCard).join("") : '<section class="card empty"><strong>No matches live yet.</strong><p>Pairings appear when both captains submit their teams.</p></section>'}`;
 }
-function liveBreakLabel(frame, side) {
-  const breaks = agreedBreaks(frame, side);
-  return breaks.length ? `<small class="live-breaks">${breaks.length === 1 ? "Break" : "Breaks"}: ${breaks.join(", ")}</small>` : "";
-}
 function liveScoreCard(match) {
   const totals = frameTotals(match);
-  const pairing = slot => {
-    const home = match.lineups.find(lineup => lineup.team_id === match.home_id).player_ids[slot - 1];
-    const away = match.lineups.find(lineup => lineup.team_id === match.away_id).player_ids[slot - 1];
-    const frame = match.frames.find(frame => frame.slot === slot && frame.accepted);
-    return `<div class="live-frame"><span class="live-slot" aria-label="Frame ${slot}">${slot}</span><span class="live-player ${frame?.winner === "home" ? "live-frame-winner" : ""}">${h(playerName(home))}${liveBreakLabel(frame, "home")}</span><span class="live-frame-score" aria-label="${frame ? frame.is_walkover ? 'Awarded frame' : `Agreed score ${frame.home_points} to ${frame.away_points}` : 'Frame not yet agreed'}">${frame ? frame.is_walkover ? "Awarded" : `${frame.home_points}–${frame.away_points}` : "—"}</span><span class="live-player live-away ${frame?.winner === "away" ? "live-frame-winner" : ""}">${h(playerName(away))}${liveBreakLabel(frame, "away")}</span></div>`;
-  };
-  return `<section class="card live-scorecard" aria-label="${h(teamName(match.home_id))} versus ${h(teamName(match.away_id))}"><div class="live-match-meta"><span>Round ${match.round} · ${date(match.date)}</span><span class="badge ${scorecardLocked(match) ? "" : "live"}">${scorecardLocked(match) ? "Confirmed · awaiting approval" : "In progress"}</span></div><div class="live-scoreline"><h2>${h(teamName(match.home_id))}<small>Home</small></h2><strong class="score" aria-label="Match score ${totals.home} to ${totals.away}">${totals.home}–${totals.away}</strong><h2>${h(teamName(match.away_id))}<small>Away</small></h2></div><div class="live-pairings">${Array.from({length:5}, (_, index) => pairing(index + 1)).join("")}</div><p class="live-agreed-count">${match.frames.filter(frame => frame.accepted).length} of 5 frames agreed</p></section>`;
+  const locked = scorecardLocked(match);
+  return `<section class="card live-scorecard" aria-label="${h(teamName(match.home_id))} versus ${h(teamName(match.away_id))}">
+    <div class="live-match-meta"><span>Round ${match.round} · ${date(match.date)}</span><span class="badge ${locked ? "" : "live"}">${locked ? "Confirmed · awaiting approval" : "In progress"}</span></div>
+    ${scoreLine(match, totals)}
+    ${publicPairings(match, true)}
+    <p class="live-agreed-count">${match.frames.filter(frame => frame.accepted).length} of 5 frames agreed</p>
+  </section>`;
 }
 function amendmentNotices(match) {
   if (!match.amendments?.length) return "";
@@ -709,13 +925,20 @@ main.addEventListener("click", async (e) => {
       try { await unlockCaptainPin(team); toast("Team PIN sign-in unlocked."); } finally { button.disabled = false; }
       return;
     }
+    if (button.hasAttribute("data-team-stats")) {
+      const team = button.dataset.teamStats;
+      const details = document.getElementById(button.getAttribute("aria-controls"));
+      const expanded = !openTeams.has(team);
+      if (expanded) openTeams.add(team);
+      else openTeams.delete(team);
+      details.hidden = !expanded;
+      button.setAttribute("aria-expanded", String(expanded));
+      return;
+    }
     if (button.hasAttribute("data-ticker-pause")) {
       tickerPaused = !tickerPaused;
-      const banner = button.closest(".fixture-banner");
-      banner.toggleAttribute("data-paused", tickerPaused);
       button.setAttribute("aria-pressed", String(tickerPaused));
       button.setAttribute("aria-label", `${tickerPaused ? "Resume" : "Pause"} fixture announcements`);
-      button.textContent = tickerPaused ? "Play" : "Pause";
       return;
     }
     if (button.dataset.shareResult) {
@@ -733,7 +956,12 @@ main.addEventListener("click", async (e) => {
     }
     if (button.dataset.view) {
       tableMode = button.dataset.view;
-      render();
+      const card = button.closest(".standings-card");
+      for (const tab of card.querySelectorAll("[data-view]")) {
+        tab.setAttribute("aria-pressed", String(tab === button));
+      }
+      card.querySelector("table").outerHTML = leagueTable(state[tableMode], currentTravellersPrize()?.holder);
+      return;
     }
     if (button.hasAttribute("data-refresh")) {
       if (dirty && !confirm("Refresh and discard your unsaved entries?"))
